@@ -3,6 +3,8 @@
 // Deploy with "Verify JWT" turned OFF (Stripe does not send a Supabase token); the Stripe
 // signature check below is what authenticates the request.
 // Secrets: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_FREE_BOX_COUPON, REWARDS_GOAL (default 5)
+// Test mode: add a second webhook endpoint (same URL) in Stripe's test mode and set its signing
+// secret as STRIPE_TEST_WEBHOOK_SECRET. Test-mode orders are saved with is_test = true, status 'test'.
 import Stripe from 'npm:stripe@17.7.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.116.0';
 
@@ -14,13 +16,18 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 });
   const signature = req.headers.get('stripe-signature');
   const body = await req.text();
-  let event: Stripe.Event;
-  try {
-    event = await stripe.webhooks.constructEventAsync(body, signature ?? '', Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '', undefined, cryptoProvider);
-  } catch (err) {
-    console.warn('bad signature', err);
+  let event: Stripe.Event | null = null;
+  for (const name of ['STRIPE_WEBHOOK_SECRET', 'STRIPE_TEST_WEBHOOK_SECRET']) {
+    const secret = Deno.env.get(name);
+    if (!secret) continue;
+    try { event = await stripe.webhooks.constructEventAsync(body, signature ?? '', secret, undefined, cryptoProvider); break; }
+    catch (_) { /* try the next secret */ }
+  }
+  if (!event) {
+    console.warn('bad signature');
     return new Response('invalid signature', { status: 400 });
   }
+  const test = !event.livemode;
 
   if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
     return new Response('ignored', { status: 200 });
@@ -33,7 +40,12 @@ Deno.serve(async (req) => {
   if (!email) return new Response('no email', { status: 200 });
   const rewardCode = s.metadata?.reward_code || '';
   const boxes = Math.min(50, Math.max(1, Number(s.metadata?.boxes ?? 1)));
-  const freeBox = Boolean(rewardCode) && (s.amount_total ?? 0) === 0;
+  const freeBox = !test && Boolean(rewardCode) && (s.amount_total ?? 0) === 0;
+  const pack = s.metadata?.pack ?? '';
+  let mix: Record<string, number> | null = null;
+  try { mix = s.metadata?.mix ? JSON.parse(s.metadata.mix) : null; } catch (_) { mix = null; }
+  const label = pack === 'special' ? 'the normie special' : pack ? `${pack}-pack` : null;
+  const ship = s.shipping_details?.address ?? s.customer_details?.address ?? null;
 
   // Idempotent: Stripe can deliver the same event more than once.
   const { error: insertError } = await db.from('orders').upsert({
@@ -44,9 +56,17 @@ Deno.serve(async (req) => {
     amount_total: s.amount_total ?? 0,
     currency: s.currency ?? 'usd',
     free_box: freeBox,
-    status: 'paid',
+    status: test ? 'test' : 'paid',
+    is_test: test,
+    pack_size: pack === 'special' ? 12 : pack ? Number(pack) : null,
+    pack_name: test ? `TEST · ${label ?? 'box'}` : label,
+    mix,
+    customer_name: s.shipping_details?.name ?? s.customer_details?.name ?? null,
+    shipping: ship ? { line1: ship.line1, line2: ship.line2, city: ship.city, state: ship.state, postal_code: ship.postal_code, country: ship.country } : null,
   }, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
   if (insertError) { console.error(insertError); return new Response('db error', { status: 500 }); }
+
+  if (test) return new Response('ok (test)', { status: 200 });
 
   if (rewardCode) await db.from('reward_codes').update({ redeemed_at: new Date().toISOString() }).eq('code', rewardCode).is('redeemed_at', null);
 

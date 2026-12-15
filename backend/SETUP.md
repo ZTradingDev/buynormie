@@ -39,6 +39,29 @@ Secrets (Edge Functions > Secrets), entered by the account owner:
 | SITE_URL | `https://buynormie.com` |
 | REWARDS_GOAL | `5` |
 
+## 4. Admin dashboard (buynormie.com/admin)
+1. SQL Editor: run `backend/order-notify.sql`, then the files in `backend/migrations/` in date order
+   (the last one, `2026-12-14-admin.sql`, adds the admin list and dashboard functions).
+2. Admins: `normieszn@gmail.com` is added by the migration. Add more with
+   `insert into public.admins (email) values ('someone@example.com');`
+3. Sign in at `/admin/` with the email link. Anyone not on the list sees "Not an admin" and gets no data.
+4. Preview with sample data, nothing sent: `http://localhost:8080/admin/?demo` (localhost only).
+5. Shipping: set an order's status, or add a tracking number (that marks it shipped). With
+   "Email the customer" ticked, the customer gets "your normie. box is on its way" with a tracking
+   link, from hello@buynormie.com. Uses the same `resend_api_key` Vault secret as the other emails;
+   if it's missing, the order still saves and the dashboard says the email didn't go out.
+   Test orders get the email too, marked [TEST], so you can check it by using your own address.
+
+Test orders from the dashboard:
+- Simulated: writes an order with `is_test = true`, status `test`, and fires the new-order email
+  (subject starts with "TEST"). Never counts toward revenue or rewards. Deletable from the dashboard.
+- Stripe test checkout: opens Stripe in test mode. Setup, all in Stripe's **test mode**:
+  1. Create the same product and price. Copy the test price ID.
+  2. Developers > Webhooks > Add endpoint: same URL as above, same events. Copy its signing secret.
+  3. Supabase secrets: `STRIPE_TEST_SECRET_KEY` (`sk_test_...`), `STRIPE_TEST_PRICE_ID`,
+     `STRIPE_TEST_WEBHOOK_SECRET` (`whsec_...` from step 2). Redeploy both functions.
+  4. Pay with card 4242 4242 4242 4242, any future date, any CVC. Only works from buynormie.com.
+
 ## Security notes
 - Row Level Security on every table. The browser can: add an email to the list (no read-back),
   read its own orders and reward codes after signing in. Nothing else.

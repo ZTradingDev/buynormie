@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; form-action 'self'; base-uri 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f2eb">
+<title>admin · normie.</title>
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="./admin.css?v=20261214f">
+<script src="../vendor/supabase.js"></script>
+<script type="module" src="./admin.js?v=20261214f"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="wordmark" href="../index.html">normie.</a>
+  <span class="tag">admin</span>
+  <span class="who" data-who hidden></span>
+  <button class="link" type="button" data-signout hidden>sign out</button>
+</header>
+
+<p class="notice" data-notice hidden></p>
+
+<main>
+  <section class="card narrow" data-view="signin" hidden>
+    <h1>Admin sign in</h1>
+    <p class="muted">Enter your admin email. We'll send a sign-in link.</p>
+    <form data-signin novalidate>
+      <label for="admin-email">Email</label>
+      <input id="admin-email" type="email" autocomplete="email" required placeholder="you@email.com">
+      <button type="submit">Send sign-in link</button>
+      <p class="status" data-signin-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="card narrow" data-view="denied" hidden>
+    <h1>Not an admin</h1>
+    <p class="muted">You're signed in as <strong data-denied-email></strong>, which isn't on the admin list.</p>
+  </section>
+
+  <section data-view="dash" hidden>
+    <div class="stats" data-stats></div>
+
+    <form class="card toolbar" data-search role="search">
+      <label class="grow">Search <input type="search" data-q placeholder="order #, email, name or tracking" autocomplete="off"></label>
+      <label>From <input type="date" data-from></label>
+      <label>To <input type="date" data-to></label>
+      <div class="quick" role="group" aria-label="Date range">
+        <button type="button" class="chip" data-range="0">today</button>
+        <button type="button" class="chip" data-range="7">7 days</button>
+        <button type="button" class="chip" data-range="30">30 days</button>
+        <button type="button" class="chip" data-range="all">all time</button>
+      </div>
+      <button type="submit">Search</button>
+    </form>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Orders <span class="count muted" data-orders-count></span></h2>
+        <div class="filters" role="group" aria-label="Filter orders">
+          <button type="button" class="chip" data-filter="all" aria-pressed="true">all</button>
+          <button type="button" class="chip" data-filter="real" aria-pressed="false">real</button>
+          <button type="button" class="chip" data-filter="test" aria-pressed="false">test</button>
+        </div>
+        <label class="inline">Fulfillment
+          <select data-ful-filter>
+            <option value="any">any</option>
+            <option value="toship">to ship (new + packed)</option>
+            <option value="new">new</option>
+            <option value="packed">packed</option>
+            <option value="shipped">shipped</option>
+            <option value="delivered">delivered</option>
+            <option value="cancelled">cancelled</option>
+          </select>
+        </label>
+        <button type="button" class="secondary small" data-export="orders">Export CSV</button>
+        <button type="button" class="link" data-refresh>refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table class="orders">
+          <thead><tr><th>#</th><th>Placed</th><th>Customer</th><th>Box</th><th class="num">Total</th><th>Payment</th><th>Fulfillment</th><th>Tracking</th><th>Ship to</th><th></th></tr></thead>
+          <tbody data-orders></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Box reservations <span class="count muted" data-res-count></span></h2>
+        <button type="button" class="secondary small push" data-export="reservations">Export CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Reserved</th><th>Email</th><th>Box</th><th>Mix</th></tr></thead>
+          <tbody data-reservations></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Run a test order</h2>
+      <p class="muted">Test orders are marked <span class="pill test">test</span>, never count toward revenue or rewards, and can be deleted.</p>
+      <form class="test-form" data-test-form novalidate>
+        <div class="row">
+          <label>Email <input type="email" data-test-email autocomplete="off"></label>
+          <label>Box
+            <select data-test-pack>
+              <option value="special">the normie special (12, any mix)</option>
+              <option value="12">12-pack (4 of each)</option>
+              <option value="6">6-pack (2 of each)</option>
+            </select>
+          </label>
+          <label>Amount ($) <input type="number" min="0" max="1000" step="0.01" value="0" data-test-amount></label>
+        </div>
+        <fieldset class="row mix" data-test-mix>
+          <legend>Mix <span class="muted" data-mix-sum></span></legend>
+          <label>matcha <input type="number" min="0" max="12" value="4" data-flavor="matcha"></label>
+          <label>açaí <input type="number" min="0" max="12" value="4" data-flavor="acai"></label>
+          <label>tiramisu coffee <input type="number" min="0" max="12" value="4" data-flavor="coffee"></label>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" data-test-sim>Create simulated order</button>
+          <button type="button" class="secondary" data-test-stripe>Stripe test checkout</button>
+        </div>
+        <p class="hint muted">Simulated: writes a test order and sends the new-order email. Stripe test checkout: opens Stripe in test mode (card 4242 4242 4242 4242, any future date, any CVC) and the webhook records it.</p>
+        <p class="status" data-test-status role="status" aria-live="polite"></p>
+      </form>
+    </div>
+
+
+    <dialog class="card" data-ship-dialog aria-labelledby="ship-title">
+      <form method="dialog" data-ship-form novalidate>
+        <h2 id="ship-title">Tracking for order <span data-ship-id></span></h2>
+        <label>Carrier
+          <select data-ship-carrier>
+            <option value="USPS">USPS</option>
+            <option value="UPS">UPS</option>
+            <option value="FedEx">FedEx</option>
+            <option value="DHL">DHL</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <label>Tracking number <input data-ship-tracking autocomplete="off" spellcheck="false" maxlength="60"></label>
+        <label class="check"><input type="checkbox" data-ship-notify checked> Email the customer their tracking</label>
+        <p class="hint muted" data-ship-hint>Saving a tracking number marks the order shipped.</p>
+        <p class="status" data-ship-status role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button type="submit" value="save">Save</button>
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
+</main>
+</body>
+</html>
