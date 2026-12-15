@@ -111,6 +111,7 @@ stable
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
 begin
   if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
   return query select
@@ -120,7 +121,7 @@ begin
     (select count(*)::int from public.orders where not is_test and status = 'paid' and fulfillment in ('new', 'packed')),
     (select count(*)::int from public.orders where is_test),
     (select count(*)::int from public.subscribers where unsubscribed_at is null),
-    (select count(*)::int from public.subscribers where unsubscribed_at is null and reserved_at is not null),
+    (select count(*)::int from public.subscribers where unsubscribed_at is null and (reserved_at is not null or source like 'box:%')),
     (select count(*)::int from public.contact_messages where handled_at is null);
 end;
 $$;
