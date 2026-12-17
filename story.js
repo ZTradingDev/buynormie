@@ -297,10 +297,13 @@ function boot(section) {
     scene.fog.near = camera.position.z + 1; scene.fog.far = camera.position.z + 16;   // haze only the far ingredients
     draw();
   }
+  // data-story-lead="0.3": the story waits this share of a screen after its stage pins before it
+  // starts (the home page uses it so the packs above can move off before the packet rises)
+  const leadShare = Math.max(0, parseFloat(section.dataset.storyLead) || 0);
   function progress() {
-    const r = section.getBoundingClientRect();
-    const total = r.height - innerHeight;
-    return total > 0 ? clamp(-r.top / total) : 0;
+    const r = section.getBoundingClientRect(), L = leadShare * innerHeight;
+    const total = r.height - innerHeight - L;
+    return total > 0 ? clamp((-r.top - L) / total) : 0;
   }
   const v3 = new THREE.Vector3();
   const toScreen = (x, y, z = 0) => { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; };

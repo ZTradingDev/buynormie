@@ -113,9 +113,10 @@ html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] 
    first screen sits under the end of the packs, so "scroll" and its string sit at the bottom of
    the screen right under the packs, and scrolling on pulls the packet up with no empty screen. */
 .cmp-home{position:relative;z-index:2;padding-bottom:calc(64px + 92px + env(safe-area-inset-bottom))}
-.story-after-packs{z-index:1;margin-top:-100vh;margin-top:-100svh}
+.story-after-packs{z-index:1;margin-top:-100vh;margin-top:-100svh;height:calc(700vh + 40vh);height:calc(700vh + 40svh)}
+@media(max-width:800px){.story-after-packs{height:calc(680vh + 40vh);height:calc(680vh + 40svh)}}
 @media(max-width:800px){.cmp-home{padding-bottom:calc(56px + 88px + env(safe-area-inset-bottom))}}
 /* no 3D: the story is a plain section, so "scroll" just follows the packs */
 .cmp-home:has(+ .story-static){padding-bottom:0}
-.story-static.story-after-packs{margin-top:0}
+.story-static.story-after-packs{margin-top:0;height:auto}
 .story-static.story-after-packs .story-hint{position:static;padding:18px 0}
