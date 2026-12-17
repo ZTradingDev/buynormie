@@ -111,7 +111,7 @@ html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] 
 
 /* home: the packet story starts under the side-by-side section, so its stage is already pinned
    (SCROLL cue and hanging string) as the packs scroll away, with no empty screen between them */
-.cmp-home{position:relative;z-index:3;background:var(--cream);box-shadow:0 0 0 100vmax var(--cream);clip-path:inset(0 -100vmax)}
-.story[data-story-lead]{margin-top:-100vh;margin-top:-100svh;height:calc(700vh + 100svh)}
-@media(max-width:800px){.story[data-story-lead]{height:calc(680vh + 100svh)}}
-.story-static[data-story-lead]{margin-top:0;height:auto}
+/* home: the packet story follows the packs directly, with "scroll" right under them */
+.cmp-home{padding-bottom:0}
+.story-after-packs .story-hint{top:calc(var(--header) + 18px)!important;bottom:auto!important}
+.story-static.story-after-packs .story-hint{position:static;padding:18px 0}
