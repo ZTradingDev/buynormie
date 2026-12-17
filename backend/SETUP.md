@@ -16,12 +16,14 @@ Secrets live only in Supabase Edge Function secrets. The site holds only the pub
    (`supabaseUrl`, `supabaseAnonKey`). Never copy the service_role key anywhere.
 
 ## 2. Stripe
-1. Product "the normie box" with a one-time price. Copy the price ID (`price_...`).
-2. Coupon "free normie box": 100% off, duration once. Copy the coupon ID.
-3. Developers > Webhooks > Add endpoint:
+No products, prices or coupons to create by hand: box prices live in
+`backend/functions/create-checkout/index.ts` (`BOXES`, keep in sync with `config.js`), and the
+welcome (10% off once) and free-box (100% off once) coupons are created automatically on first use.
+1. Developers > API keys: copy the secret key (`sk_test_...` in test mode, `sk_live_...` once live).
+2. Developers > Webhooks > Add endpoint:
    `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
    Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`.
-   Copy the signing secret (`whsec_...`).
+   Copy the signing secret (`whsec_...`). Do this once in test mode and once in live mode.
 
 ## 3. Edge Functions (Supabase > Edge Functions)
 - `create-checkout`: code in `backend/functions/create-checkout/index.ts`, Verify JWT OFF
@@ -33,9 +35,9 @@ Secrets (Edge Functions > Secrets), entered by the account owner:
 | name | value |
 |---|---|
 | STRIPE_SECRET_KEY | `sk_live_...` (or `sk_test_...` while testing) |
-| STRIPE_PRICE_ID | `price_...` |
-| STRIPE_WEBHOOK_SECRET | `whsec_...` |
-| STRIPE_FREE_BOX_COUPON | coupon ID |
+| STRIPE_WEBHOOK_SECRET | `whsec_...` from the live-mode webhook |
+| STRIPE_TEST_SECRET_KEY | `sk_test_...` (admin test checkouts) |
+| STRIPE_TEST_WEBHOOK_SECRET | `whsec_...` from the test-mode webhook |
 | SITE_URL | `https://buynormie.com` |
 | REWARDS_GOAL | `5` |
 
@@ -55,19 +57,17 @@ Secrets (Edge Functions > Secrets), entered by the account owner:
 Test orders from the dashboard:
 - Simulated: writes an order with `is_test = true`, status `test`, and fires the new-order email
   (subject starts with "TEST"). Never counts toward revenue or rewards. Deletable from the dashboard.
-- Stripe test checkout: opens Stripe in test mode. Setup, all in Stripe's **test mode**:
-  1. Create the same product and price. Copy the test price ID.
-  2. Developers > Webhooks > Add endpoint: same URL as above, same events. Copy its signing secret.
-  3. Supabase secrets: `STRIPE_TEST_SECRET_KEY` (`sk_test_...`), `STRIPE_TEST_PRICE_ID`,
-     `STRIPE_TEST_WEBHOOK_SECRET` (`whsec_...` from step 2). Redeploy both functions.
-  4. Pay with card 4242 4242 4242 4242, any future date, any CVC. Only works from buynormie.com.
+- Stripe test checkout: opens Stripe in test mode. Needs `STRIPE_TEST_SECRET_KEY` and
+  `STRIPE_TEST_WEBHOOK_SECRET` (see section 2, test mode). Pay with card 4242 4242 4242 4242,
+  any future date, any CVC. Only works from buynormie.com.
 
 ## Security notes
 - Row Level Security on every table. The browser can: add an email to the list (no read-back),
   read its own orders and reward codes after signing in. Nothing else.
 - Orders are written only by `stripe-webhook` after Stripe's signature check, so they can't be faked.
 - `create-checkout` only accepts requests from buynormie.com, verifies the signed-in user server-side,
-  and the price comes from the Stripe price ID, never from the browser.
+  and the price comes from the server (`BOXES`), never from the browser.
+- Welcome codes (10% off) apply automatically for a signed-in customer's first paid order.
 - Sign-in is passwordless (email link, PKCE flow): no passwords stored or to leak.
 - Content-Security-Policy meta tag limits scripts to the site itself and network calls to Supabase.
 - Test everything with Stripe test keys first, then swap to live keys.

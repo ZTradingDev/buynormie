@@ -18,13 +18,14 @@ export const brand = {
   instagram: '',
   tiktok: '',
   website: 'https://buynormie.com',
-  // Prices shown on the site (numbers, e.g. 15 and 28). The amount charged comes from the payment processor.
+  // Prices shown on the site. The amount charged is set separately in backend/functions/create-checkout (PRICES);
+  // keep the two in sync.
   // Leave null to show "price at launch". Per-stick prices are worked out from these.
   // Turn on once the payment processor and create-checkout function are live.
   checkoutLive: false,
-  specialPrice: null,   // the normie special: set 12-pack, 4 of each flavor
-  pack6Price: null,
-  pack12Price: null,
+  specialPrice: 34.99,  // the normie special: 12 sticks, any mix
+  pack6Price: 17.99,
+  pack12Price: 34.99,
   // Boxes needed for a free box. Must match REWARDS_GOAL in the stripe-webhook function.
   rewardsGoal: 5,
   // Supabase project (Settings > API). The publishable (anon) key is public by design; Row Level Security protects the data.

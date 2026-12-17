@@ -238,7 +238,7 @@ async function renderAccount() {
   const { data: wc } = await sb.from('welcome_codes').select('code, percent_off, redeemed_at').maybeSingle();
   const wBlock = $('[data-account-welcome]', dlg);
   if (wc && !wc.redeemed_at) {
-    $('[data-account-welcome-text]', dlg).textContent = `${wc.percent_off}% off your first box with code`;
+    $('[data-account-welcome-text]', dlg).textContent = `${wc.percent_off}% off your first box, applied automatically at checkout while you’re signed in. Your code:`;
     $('[data-account-code]', dlg).textContent = wc.code;
     wBlock.hidden = false;
   } else wBlock.hidden = true;

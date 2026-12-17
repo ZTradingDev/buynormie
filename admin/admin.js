@@ -371,7 +371,7 @@ $('[data-test-stripe]', form).addEventListener('click', async () => {
       body: JSON.stringify({ test: true, pack: t.pack, mix: t.mix }),
     });
     const out = await r.json().catch(() => ({}));
-    if (r.status === 503) { testStatus.textContent = 'Stripe test mode isn’t set up yet. Add STRIPE_TEST_SECRET_KEY and STRIPE_TEST_PRICE_ID in Supabase (see backend/SETUP.md).'; return; }
+    if (r.status === 503) { testStatus.textContent = 'Stripe test mode isn’t set up yet. Add STRIPE_TEST_SECRET_KEY in Supabase (see backend/SETUP.md).'; return; }
     if (r.status === 403) { testStatus.textContent = LOCAL ? 'Stripe checkout only opens from buynormie.com, not localhost.' : 'Not allowed.'; return; }
     if (!r.ok || !/^https:\/\/checkout\.stripe\.com\//.test(out.url || '')) throw new Error(out.error || 'no url');
     location.href = out.url;

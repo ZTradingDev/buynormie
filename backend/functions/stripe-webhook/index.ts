@@ -2,7 +2,9 @@
 // Receives Stripe events, verifies the signature, records paid orders and issues free-box codes.
 // Deploy with "Verify JWT" turned OFF (Stripe does not send a Supabase token); the Stripe
 // signature check below is what authenticates the request.
-// Secrets: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_FREE_BOX_COUPON, REWARDS_GOAL (default 5)
+// Secrets: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, REWARDS_GOAL (default 5).
+// The free-box coupon (100% off, once) is created automatically as 'normie-free-box'; set
+// STRIPE_FREE_BOX_COUPON only to use a different coupon.
 // Test mode: add a second webhook endpoint (same URL) in Stripe's test mode and set its signing
 // secret as STRIPE_TEST_WEBHOOK_SECRET. Test-mode orders are saved with is_test = true, status 'test'.
 import Stripe from 'npm:stripe@17.7.0';
@@ -11,6 +13,16 @@ import { createClient } from 'npm:@supabase/supabase-js@2.116.0';
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', { httpClient: Stripe.createFetchHttpClient() });
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 const GOAL = Math.max(1, Number(Deno.env.get('REWARDS_GOAL') ?? 5));
+
+async function freeBoxCoupon() {
+  const id = Deno.env.get('STRIPE_FREE_BOX_COUPON') || 'normie-free-box';
+  try { await stripe.coupons.retrieve(id); }
+  catch (err) {
+    if ((err as { statusCode?: number }).statusCode !== 404) throw err;
+    await stripe.coupons.create({ id, percent_off: 100, duration: 'once', name: 'free normie box' });
+  }
+  return id;
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 });
@@ -68,15 +80,18 @@ Deno.serve(async (req) => {
 
   if (test) return new Response('ok (test)', { status: 200 });
 
-  if (rewardCode) await db.from('reward_codes').update({ redeemed_at: new Date().toISOString() }).eq('code', rewardCode).is('redeemed_at', null);
+  const now = new Date().toISOString();
+  if (rewardCode) await db.from('reward_codes').update({ redeemed_at: now }).eq('code', rewardCode).is('redeemed_at', null);
+  const welcomeCode = s.metadata?.welcome_code || '';
+  if (welcomeCode) await db.from('welcome_codes').update({ redeemed_at: now }).eq('code', welcomeCode).is('redeemed_at', null);
 
   // Issue a free-box code each time paid boxes cross a multiple of GOAL.
-  const coupon = Deno.env.get('STRIPE_FREE_BOX_COUPON');
-  if (coupon && !freeBox) {
+  if (!freeBox) {
     const { data: rows } = await db.from('orders').select('boxes, free_box').eq('email', email).eq('status', 'paid');
     const paid = (rows ?? []).filter((r) => !r.free_box).reduce((a, r) => a + r.boxes, 0);
     const earned = Math.floor(paid / GOAL);
     const { count } = await db.from('reward_codes').select('id', { count: 'exact', head: true }).eq('email', email);
+    const coupon = earned > (count ?? 0) ? await freeBoxCoupon() : '';
     for (let i = count ?? 0; i < earned; i++) {
       const code = `NORMIE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const promo = await stripe.promotionCodes.create({ coupon, code, max_redemptions: 1, metadata: { email } });
