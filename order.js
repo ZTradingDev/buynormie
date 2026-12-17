@@ -8,8 +8,18 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const GOAL = brand.rewardsGoal || 5;
 const live = Boolean(brand.supabaseUrl && brand.supabaseAnonKey && window.supabase?.createClient);
+// Read a sign-in error that Supabase put in the address (expired or already-used link) before the
+// client clears it, so the visitor sees why nothing happened.
+const authError = (() => {
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const code = q.get('error_code') || h.get('error_code') || q.get('error') || h.get('error');
+  return code ? { code, text: q.get('error_description') || h.get('error_description') || '' } : null;
+})();
+// Implicit flow: the emailed link signs the visitor in on whatever browser or device opens it
+// (the Gmail app, a phone, another laptop). PKCE only worked in the same browser that asked for the
+// link, so opening it anywhere else silently did nothing.
 const sb = live ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 }) : null;
 const HOME = new URL('./', import.meta.url).href;
 let session = null;
@@ -369,6 +379,20 @@ if (params.has('checkout')) {
   if (orderStatus) orderStatus.textContent = ok ? 'Order confirmed. A receipt is on its way to your email.' : 'Checkout was cancelled. Nothing was charged.';
   toast(ok ? 'Order confirmed. Thank you.' : 'Checkout cancelled.');
   history.replaceState(null, '', location.pathname + location.hash);
+}
+
+/* ---------- sign-in link problems ---------- */
+if (authError) {
+  const expired = /expired|invalid|otp/i.test(authError.code + ' ' + authError.text);
+  const msg = expired
+    ? 'That sign-in link expired or was already used. Enter your email for a new one.'
+    : 'That sign-in link didn’t work. Enter your email for a new one.';
+  history.replaceState(null, '', location.pathname);
+  setTimeout(() => {
+    openAccount();
+    const st = $('[data-signin-status]');
+    if (st) st.textContent = msg; else toast(msg);
+  }, 300);
 }
 
 /* ---------- session ---------- */

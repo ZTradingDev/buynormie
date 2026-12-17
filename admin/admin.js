@@ -11,7 +11,7 @@ const DEMO = LOCAL && new URLSearchParams(location.search).has('demo');
 const ADMIN_URL = new URL('./', import.meta.url).href;
 const sb = !DEMO && brand.supabaseUrl && brand.supabaseAnonKey && window.supabase?.createClient
   ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
     })
   : null;
 

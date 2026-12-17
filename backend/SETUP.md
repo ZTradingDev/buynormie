@@ -68,6 +68,6 @@ Test orders from the dashboard:
 - `create-checkout` only accepts requests from buynormie.com, verifies the signed-in user server-side,
   and the price comes from the server (`BOXES`), never from the browser.
 - Welcome codes (10% off) apply automatically for a signed-in customer's first paid order.
-- Sign-in is passwordless (email link, PKCE flow): no passwords stored or to leak.
+- Sign-in is passwordless (email link, implicit flow so the link works on any device): no passwords stored or to leak.
 - Content-Security-Policy meta tag limits scripts to the site itself and network calls to Supabase.
 - Test everything with Stripe test keys first, then swap to live keys.
