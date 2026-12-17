@@ -11,8 +11,10 @@ const live = Boolean(brand.supabaseUrl && brand.supabaseAnonKey && window.supaba
 // Read before the client strips them from the URL: a link that fails (opened in another browser, used twice, expired) otherwise signs nobody in and says nothing.
 const authUrl = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 const linkCode = authUrl.has('code'), linkError = authUrl.get('error_description');
+// Implicit flow: the emailed link signs people in on whatever browser opens it (the Gmail app's
+// built-in browser, a phone, another laptop). PKCE only worked in the browser that asked for the link.
 const sb = live ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 }) : null;
 const HOME = new URL('./', import.meta.url).href;
 let session = null;
@@ -229,7 +231,7 @@ function codeForm(after, email) {
     input.removeAttribute('aria-invalid'); btn.disabled = true; status.textContent = 'Checking…';
     const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' }).catch(() => ({ error: {} }));
     btn.disabled = false;
-    if (error) { status.textContent = 'That code didn’t work. Only the newest email’s code works, and it expires after an hour.'; return; }
+    if (error) { status.textContent = 'That code didn’t work. Use the code from your newest normie email (Gmail may group them, so check the last one). Codes expire after an hour, and opening the link uses up that email’s code.'; return; }
     f.remove();
   });
 }
@@ -404,7 +406,7 @@ if (sb) {
   });
   if (linkCode || linkError) sb.auth.getSession().then(({ data }) => {
     if (data.session) return;
-    toast('That sign-in link didn’t work here. Open sign in and use the 8-digit code from the email instead.');
+    toast('That sign-in link expired or was already used. Open sign in to get a new one.');
     history.replaceState(null, '', location.pathname);
   });
 } else {

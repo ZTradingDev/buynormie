@@ -14,7 +14,7 @@ const authUrl = new URLSearchParams(location.search + '&' + location.hash.slice(
 const linkFailed = authUrl.has('code') || authUrl.has('error_description');
 const sb = !DEMO && brand.supabaseUrl && brand.supabaseAnonKey && window.supabase?.createClient
   ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
     })
   : null;
 
@@ -408,7 +408,7 @@ $('[data-code]').addEventListener('submit', async e => {
   btn.disabled = true; status.textContent = 'Checking…';
   const { error } = await sb.auth.verifyOtp({ email: codeEmail, token, type: 'email' }).catch(() => ({ error: {} }));
   btn.disabled = false;
-  status.textContent = error ? 'That code didn’t work. Only the newest email’s code works, and it expires after an hour.' : '';
+  status.textContent = error ? 'That code didn’t work. Use the code from your newest normie email (Gmail may group them, so check the last one). Codes expire after an hour, and opening the link uses up that email’s code.' : '';
 });
 $('[data-signout]').addEventListener('click', async () => {
   if (DEMO) return;
@@ -443,7 +443,7 @@ if (DEMO) {
   sb.auth.getSession().then(({ data }) => {
     if (data.session) return;
     show('signin');
-    if (linkFailed) $('[data-signin-status]').textContent = 'That link didn’t work in this browser. Links only work once, in the browser that asked for them. Send a new one and use its code.';
+    if (linkFailed) $('[data-signin-status]').textContent = 'That link expired or was already used. Send a new one, then open it or type its code.';
   })
     .catch(() => { notice('Could not reach the database.'); show('signin'); });
 }
