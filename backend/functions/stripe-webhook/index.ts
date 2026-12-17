@@ -10,7 +10,9 @@
 import Stripe from 'npm:stripe@17.7.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.116.0';
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', { httpClient: Stripe.createFetchHttpClient() });
+// The Stripe client throws on an empty key, so fall back to a placeholder: verifying signatures
+// needs no key, and live-only calls below (coupons, promo codes) run only when the live key is set.
+const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || 'sk_unset', { httpClient: Stripe.createFetchHttpClient() });
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 const GOAL = Math.max(1, Number(Deno.env.get('REWARDS_GOAL') ?? 5));
 
