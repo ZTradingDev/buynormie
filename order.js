@@ -160,14 +160,15 @@ $$('[data-only]').forEach(b => b.addEventListener('click', () => {
   if (!pack().fixed) return;
   box.only = b.dataset.only || null; box.mix = setMix(pack(), box.only); resetSlots(); renderBox();
 }));
-// flavor sections ("6-pack of matcha"): fill the builder on this page and scroll to it.
+// flavor sections ("6-pack of matcha"): fill the builder on this page without moving the page.
 // Pages without the builder follow the link (?flavor=matcha&pack=6#order) instead.
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-quick-pack]'), order = $('#order');
   if (!t || !order || !PACKS[t.dataset.quickPack]?.fixed || !FLAVORS.includes(t.dataset.quickFlavor)) return;
   e.preventDefault();
   box.pack = t.dataset.quickPack; box.only = t.dataset.quickFlavor; box.mix = setMix(pack(), box.only); resetSlots(); renderBox();
-  order.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  // stay where you are: the header cart picks it up (compare/cart.js)
+  document.dispatchEvent(new CustomEvent('normie:pack-added', { detail: { pack: box.pack, flavor: box.only, button: t } }));
   track('quick_pack', `${box.pack}:${box.only}`);
 });
 $('[data-mix-even]')?.addEventListener('click', () => { if (pack().fixed) return; box.mix = even(box.size); resetSlots(); renderBox(); });
