@@ -214,18 +214,18 @@ async function sendLink(email, source) {
   if (error) throw error;
 }
 
-// The email carries a 6-digit code too, so sign-in also works when the link opens in a different browser or on a phone.
+// The email carries an 8-digit code too, so sign-in also works when the link opens in a different browser or on a phone.
 function codeForm(after, email) {
   after.parentElement.querySelector('[data-code-form]')?.remove();
   const f = document.createElement('form'), id = `code-${Date.now()}`;
   f.className = 'rewards-form'; f.dataset.codeForm = ''; f.noValidate = true;
-  f.innerHTML = `<label for="${id}">or type the code from the email</label><div class="rewards-field"><input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required><button type="submit" class="pop-btn">sign in</button></div><p class="small rewards-status" aria-live="polite"></p>`;
+  f.innerHTML = `<label for="${id}">or type the code from the email</label><div class="rewards-field"><input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678" required><button type="submit" class="pop-btn">sign in</button></div><p class="small rewards-status" aria-live="polite"></p>`;
   after.after(f);
   const input = $('input', f), status = $('.rewards-status', f), btn = $('button', f);
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const token = input.value.replace(/\D/g, '');
-    if (token.length < 6) { input.setAttribute('aria-invalid', 'true'); status.textContent = 'Enter the 6-digit code from the email.'; input.focus(); return; }
+    if (token.length < 6) { input.setAttribute('aria-invalid', 'true'); status.textContent = 'Enter the 8-digit code from the email.'; input.focus(); return; }
     input.removeAttribute('aria-invalid'); btn.disabled = true; status.textContent = 'Checking…';
     const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' }).catch(() => ({ error: {} }));
     btn.disabled = false;
@@ -404,7 +404,7 @@ if (sb) {
   });
   if (linkCode || linkError) sb.auth.getSession().then(({ data }) => {
     if (data.session) return;
-    toast('That sign-in link didn’t work here. Open sign in and use the 6-digit code from the email instead.');
+    toast('That sign-in link didn’t work here. Open sign in and use the 8-digit code from the email instead.');
     history.replaceState(null, '', location.pathname);
   });
 } else {
