@@ -1,5 +1,5 @@
 import { brand, products, findProduct, motion, ROOT } from './config.js?v=20261116a';
-import { card, esc, image, productInfo, roll } from './components.js?v=20261116a';
+import { card, esc, image, productInfo, roll } from './components.js?v=20261216b';
 import { rpc, subscribe, track, waitlistCount, validEmail } from './api.js?v=20261116a';
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];

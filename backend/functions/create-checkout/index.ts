@@ -29,7 +29,8 @@ function boxFrom(body: Record<string, unknown>): { pack: string; mix: Record<str
   if (!size || !mix) return null;
   const n = ['matcha', 'acai', 'coffee'].map((k) => Number(mix[k] ?? 0));
   if (n.some((v) => !Number.isInteger(v) || v < 0) || n[0] + n[1] + n[2] !== size) return null;
-  if (pack !== 'special' && n.some((v) => v !== size / 3)) return null;
+  // 6-packs and 12-packs are an even split of all three flavors, or one flavor only
+  if (pack !== 'special' && n.some((v) => v !== size / 3) && !n.includes(size)) return null;
   return { pack, mix: { matcha: n[0], acai: n[1], coffee: n[2] } };
 }
 
@@ -69,6 +70,8 @@ Deno.serve(async (req) => {
   const box = boxFrom(body);
   if (!box) return reply({ error: 'invalid_box' }, 400);
   const item = BOXES[box.pack];
+  const only = box.pack !== 'special' ? Object.entries(box.mix).find(([, v]) => v === item.size)?.[0] : undefined;
+  const label = only ? `${item.label} of ${only === 'acai' ? 'açaí' : only === 'coffee' ? 'tiramisu coffee' : 'matcha'}` : item.label;
   const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
 
   try {
@@ -121,7 +124,7 @@ Deno.serve(async (req) => {
           currency: 'usd',
           unit_amount: item.cents,
           product_data: {
-            name: `normie. ${item.label}`,
+            name: `normie. ${label}`,
             description: `${box.mix.matcha} matcha, ${box.mix.acai} açaí, ${box.mix.coffee} tiramisu coffee`,
           },
         },

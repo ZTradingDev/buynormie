@@ -787,3 +787,22 @@ html[data-flavor=coffee]{--f-bg:#efe4d6;--f-ink:#634f3d;--f-tint:#f7f0e6}
 @keyframes post-beat{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
 @keyframes post-like{from{fill:transparent}to{fill:var(--f-ink,currentColor)}}
 @media (prefers-reduced-motion:reduce){.post-actions svg{transform:none;opacity:1}.story-post.is-in .post-actions svg,.story-post.is-in .post-actions svg path{animation:none}}
+
+/* set packs: all three flavors, or one flavor only */
+.flavor-only{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:680px;margin:-12px auto 24px}
+.flavor-only[hidden]{display:none}
+.flavor-only-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.6;margin-right:4px}
+.flavor-only button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 14px;border:1px solid rgb(48 66 54 / .18);border-radius:100px;background:var(--paper);color:var(--ink);font-size:14px;transition:border-color 200ms var(--ease-out),background-color 200ms var(--ease-out)}
+.flavor-only button:hover{border-color:rgb(48 66 54 / .45)}
+.flavor-only button[aria-checked="true"]{border-color:var(--ink);background:var(--ink);color:var(--cream)}
+.flavor-only-dots{display:inline-flex;gap:3px}
+.flavor-only-dots i{display:block;width:8px;height:16px;border-radius:3px}
+.story-cta b{font-weight:700}
+.pack-quick{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 10px}
+.pack-quick a{display:flex;flex-direction:column;gap:2px;min-width:170px;padding:14px 18px;border:1px solid var(--product-ink,var(--ink));border-radius:18px;color:var(--product-ink,var(--ink));text-decoration:none;transition:transform 120ms,background-color 200ms var(--ease-out)}
+.pack-quick a:first-child{background:var(--product-ink,var(--ink));color:#fff}
+.pack-quick a:active{transform:scale(.97)}
+.pack-quick b{font-size:16px;letter-spacing:-.01em}
+.pack-quick span{font-size:13px;opacity:.8;font-variant-numeric:tabular-nums}
+.pack-mix-link{display:inline-block;margin:0 0 20px;font-size:14px}
+.story-cta[data-quick-pack]{gap:6px}

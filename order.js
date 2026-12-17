@@ -17,7 +17,7 @@ let session = null;
 const validEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && v.length <= 254;
 const money = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: brand.currency || 'USD' }).format(n);
 
-/* ---------- build your box: a set 6-pack (2 of each) or 12-pack (4 of each), or the normie special mixed per flavor ---------- */
+/* ---------- build your box: a set 6-pack or 12-pack (all three flavors evenly, or one flavor only), or the normie special mixed per flavor ---------- */
 const FLAVORS = ['matcha', 'acai', 'coffee'];
 const NAMES = { matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' };
 const PACKS = {
@@ -26,27 +26,33 @@ const PACKS = {
   12: { size: 12, label: '12-pack', price: brand.pack12Price, fixed: { matcha: 4, acai: 4, coffee: 4 } },
 };
 const even = size => { const base = Math.floor(size / 3); const m = { matcha: base, acai: base, coffee: base }; for (let i = 0; i < size - base * 3; i++) m[FLAVORS[i]]++; return m; };
-const box = { pack: 'special', mix: even(12) };
+const box = { pack: 'special', mix: even(12), only: null };
+// Mix for a set pack: an even split, or every stick one flavor when `only` is set.
+const setMix = (P, only) => only ? Object.fromEntries(FLAVORS.map(k => [k, k === only ? P.size : 0])) : { ...P.fixed };
+const onlyOf = (P, mix) => FLAVORS.find(k => (mix?.[k] | 0) === P.size) || null;
 try {
   const saved = JSON.parse(localStorage.getItem('normie-box') || 'null');
   if (saved && PACKS[saved.pack]) {
     box.pack = saved.pack;
     const P = PACKS[box.pack];
-    if (P.fixed) box.mix = { ...P.fixed };
+    if (P.fixed) { box.only = onlyOf(P, saved.mix); box.mix = setMix(P, box.only); }
     else if (saved.mix && FLAVORS.reduce((a, k) => a + (saved.mix[k] | 0), 0) <= P.size) FLAVORS.forEach(k => { box.mix[k] = Math.max(0, saved.mix[k] | 0); });
     else box.mix = even(P.size);
   }
 } catch (e) {}
-// arriving from a flavor chapter (?flavor=matcha): start a normie special that leans into that flavor
+// arriving from a flavor page: ?flavor=matcha&pack=6 starts a 6-pack of only matcha;
+// ?flavor=matcha alone starts a normie special that leans into that flavor
 {
-  const f = new URLSearchParams(location.search).get('flavor');
-  if (FLAVORS.includes(f)) { box.pack = 'special'; box.mix = { matcha: 3, acai: 3, coffee: 3 }; box.mix[f] = 6; }
+  const q = new URLSearchParams(location.search), f = q.get('flavor'), pk = q.get('pack');
+  if (FLAVORS.includes(f) && PACKS[pk]?.fixed) { box.pack = pk; box.only = f; box.mix = setMix(PACKS[pk], f); }
+  else if (FLAVORS.includes(f)) { box.pack = 'special'; box.only = null; box.mix = { matcha: 3, acai: 3, coffee: 3 }; box.mix[f] = 6; }
 }
 const pack = () => PACKS[box.pack];
 Object.defineProperty(box, 'size', { get: () => pack().size, enumerable: false });
 const picked = () => FLAVORS.reduce((a, k) => a + box.mix[k], 0);
 const mixText = () => FLAVORS.filter(k => box.mix[k] > 0).map(k => `${box.mix[k]} ${NAMES[k]}`).join(', ') || 'no sticks yet';
-const packText = () => `${pack().label} · ${mixText()}`;
+const packLabel = () => pack().fixed && box.only ? `${pack().label} of ${NAMES[box.only]}` : pack().label;
+const packText = () => `${packLabel()} · ${pack().fixed && box.only ? `${box.size} sticks` : mixText()}`;
 // ---------- slot model ----------
 // The tray keeps each stick in its place. Taking one away empties a slot of that same flavor
 // (the one tapped, or the last of that flavor); adding one fills the first empty slot.
@@ -89,11 +95,17 @@ function renderBox() {
   });
   const prog = $('[data-mix-progress]');
   if (prog) {
-    prog.textContent = fixed ? `set box · ${P.size / 3} of each flavor · ${P.size} sticks`
+    prog.textContent = fixed ? (box.only ? `set box · all ${NAMES[box.only]} · ${P.size} sticks` : `set box · ${P.size / 3} of each flavor · ${P.size} sticks`)
       : left === 0 ? `${P.size} of ${P.size} sticks picked · your box is full` : `${n} of ${P.size} sticks picked · ${left} to go`;
     prog.classList.toggle('full', left === 0);
   }
   const ev = $('[data-mix-even]'); if (ev) ev.hidden = fixed;
+  $$('[data-only-picker]').forEach(g => { g.hidden = !fixed; const l = $('.flavor-only-label', g); if (l && fixed) l.textContent = `${P.label} flavors`; });
+  $$('[data-only]').forEach(b => b.setAttribute('aria-checked', String(fixed && (b.dataset.only || null) === box.only)));
+  $$('[data-pack-meta]').forEach(el => {
+    const Q = PACKS[el.dataset.packMeta]; if (!Q?.fixed) return;
+    el.textContent = el.dataset.packMeta === box.pack && box.only ? `${Q.size} sticks · all ${NAMES[box.only]}` : `${Q.size} sticks · ${Q.size / 3} of each`;
+  });
   const sum = $('[data-mix-summary]'); if (sum) sum.textContent = packText();
   const tot = $('[data-summary-total]'); if (tot) tot.textContent = typeof P.price === 'number' ? money(P.price) : 'price at launch';
   const btn = $('[data-checkout]');
@@ -128,7 +140,7 @@ function renderBox() {
     }));
   }
   // sticky bar
-  const sn = $('[data-sticky-name]'); if (sn) sn.textContent = P.label;
+  const sn = $('[data-sticky-name]'); if (sn) sn.textContent = packLabel();
   const sm = $('[data-sticky-mix]'); if (sm) sm.textContent = left === 0 ? mixText() : `${n} of ${P.size} picked · ${left} to go`;
   const sp = $('[data-sticky-price]'); if (sp) sp.textContent = typeof P.price === 'number' ? money(P.price) : 'price at launch';
   const rm = $('[data-reserve-mix]'); if (rm) rm.textContent = packText();
@@ -136,8 +148,23 @@ function renderBox() {
 }
 $$('[data-pack]').forEach(b => b.addEventListener('click', () => {
   const k = b.dataset.pack; if (k === box.pack || !PACKS[k]) return;
-  box.pack = k; box.mix = PACKS[k].fixed ? { ...PACKS[k].fixed } : even(PACKS[k].size); resetSlots(); renderBox();
+  box.pack = k; box.mix = PACKS[k].fixed ? setMix(PACKS[k], box.only) : even(PACKS[k].size); resetSlots(); renderBox();
 }));
+// set packs: all three flavors evenly, or one flavor only
+$$('[data-only]').forEach(b => b.addEventListener('click', () => {
+  if (!pack().fixed) return;
+  box.only = b.dataset.only || null; box.mix = setMix(pack(), box.only); resetSlots(); renderBox();
+}));
+// flavor sections ("6-pack of matcha"): fill the builder on this page and scroll to it.
+// Pages without the builder follow the link (?flavor=matcha&pack=6#order) instead.
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-quick-pack]'), order = $('#order');
+  if (!t || !order || !PACKS[t.dataset.quickPack]?.fixed || !FLAVORS.includes(t.dataset.quickFlavor)) return;
+  e.preventDefault();
+  box.pack = t.dataset.quickPack; box.only = t.dataset.quickFlavor; box.mix = setMix(pack(), box.only); resetSlots(); renderBox();
+  order.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  track('quick_pack', `${box.pack}:${box.only}`);
+});
 $('[data-mix-even]')?.addEventListener('click', () => { if (pack().fixed) return; box.mix = even(box.size); resetSlots(); renderBox(); });
 $$('.order-row[data-flavor]').forEach(r => $$('[data-step]', r).forEach(b => b.addEventListener('click', () => {
   if (pack().fixed) return;
