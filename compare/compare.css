@@ -109,9 +109,13 @@ html[data-reduced-motion=true] .cmp-card:hover .cmp-media.is-photo img{transform
 @media (prefers-reduced-motion:reduce){.cmp-cart.is-bump,.cmp-cart.is-bump .cmp-cart-count,.cmp-cta.is-added::after,.story-cta.is-added::after{animation:none}.cmp-toast.is-in{animation:none;transform:translate(-50%,0);opacity:1}.cmp-toast.is-out{animation:none;opacity:0}}
 html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] .cmp-cart.is-bump .cmp-cart-count{animation:none}
 
-/* home: the packet story starts under the side-by-side section, so its stage is already pinned
-   (SCROLL cue and hanging string) as the packs scroll away, with no empty screen between them */
-/* home: the packet story follows the packs directly, with "scroll" right under them */
-.cmp-home{padding-bottom:0}
-.story-after-packs .story-hint{top:calc(var(--header) + 18px)!important;bottom:auto!important}
+/* home: the packs section plays the part of the big "normie." word on live. The packet story's
+   first screen sits under the end of the packs, so "scroll" and its string sit at the bottom of
+   the screen right under the packs, and scrolling on pulls the packet up with no empty screen. */
+.cmp-home{position:relative;z-index:2;padding-bottom:calc(64px + 92px + env(safe-area-inset-bottom))}
+.story-after-packs{z-index:1;margin-top:-100vh;margin-top:-100svh}
+@media(max-width:800px){.cmp-home{padding-bottom:calc(56px + 88px + env(safe-area-inset-bottom))}}
+/* no 3D: the story is a plain section, so "scroll" just follows the packs */
+.cmp-home:has(+ .story-static){padding-bottom:0}
+.story-static.story-after-packs{margin-top:0}
 .story-static.story-after-packs .story-hint{position:static;padding:18px 0}
