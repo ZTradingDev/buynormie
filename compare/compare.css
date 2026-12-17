@@ -75,3 +75,11 @@ html[data-reduced-motion=true] .cmp-card,html[data-reduced-motion=true] .cmp-med
 @media (hover:hover){.cmp-card:hover .cmp-media.is-photo img{transform:scale(1.035)}}
 @media (prefers-reduced-motion:reduce){.cmp-card:hover .cmp-media.is-photo img{transform:none}}
 html[data-reduced-motion=true] .cmp-card:hover .cmp-media.is-photo img{transform:none}
+/* home page: the side-by-side section opens the page */
+.cmp-home{padding-top:clamp(28px,4vw,56px)}
+.cmp-home .cmp-intro{margin-bottom:clamp(20px,3vw,36px)}
+.cmp-home .cmp-intro h2{margin:0 0 16px;font-size:clamp(40px,6.4vw,88px);line-height:.95;letter-spacing:-.035em;font-weight:500}
+/* the story starts at the first flavor, so it is shorter */
+.story[data-story-start]:not(.story-static){height:540vh}
+@media (max-width:800px){.story[data-story-start]:not(.story-static){height:525vh}}
+.story-static[data-story-start] [data-word=normie],.story-static[data-story-start] [data-copy=intro],.story-static[data-story-start] .story-flavor-list{display:none}

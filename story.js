@@ -33,6 +33,8 @@ function boot(section) {
 
   // timeline, in "units" of scroll (one unit is roughly one screen of scrolling)
   const T = { solo: [0, 0.75], trio: [0.55, 1.55], ch: 1.45, chLen: 1.25, end: 5.2, total: 6.35 };   // each chapter: 1 unit on screen + a 0.25 breath
+  // data-story-start skips the opening (stick + wordmark) and starts at that point of the timeline
+  const START = clamp(Number(section.dataset.storyStart) || 0, 0, T.ch + 0.2);
 
   // must match the CSS --f-bg values so the haze blends into the page
   const BG = { base: new THREE.Color('#f3efe6'), matcha: new THREE.Color('#e9ecdd'), acai: new THREE.Color('#f2e4e3'), coffee: new THREE.Color('#efe4d6') };
@@ -323,7 +325,7 @@ function boot(section) {
     if (!W) return;
     lastDraw = performance.now();
     const t = reduced ? 0 : time / 1000;
-    const x = progress() * T.total;
+    const x = START + progress() * (T.total - START);
     const narrow = aspect < 0.8;
     const halfH = Math.tan(THREE.MathUtils.degToRad(16)) * camera.position.z, halfW = halfH * aspect;
     const stageX = narrow ? 0 : Math.min(1.4, halfW * 0.28);
