@@ -68,3 +68,10 @@
 @media(max-width:340px){.cmp-grid{gap:5px;margin:0 -12px}.cmp-card{padding:4px}.cmp-note{display:none}}
 @media (prefers-reduced-motion:reduce){.cmp-card,.cmp-media img,.cmp-media::after{animation:none}.cmp-card:hover{transform:none}.cmp-card:hover .cmp-media img{transform:none}}
 html[data-reduced-motion=true] .cmp-card,html[data-reduced-motion=true] .cmp-media img,html[data-reduced-motion=true] .cmp-media::after{animation:none}
+/* packaging photo variant */
+.cmp-media.is-photo{height:auto;aspect-ratio:528/784;padding:0;background:var(--f-tint)}
+.cmp-media.is-photo::after{display:none}
+.cmp-media.is-photo img{width:100%;height:100%;max-width:100%;object-fit:cover;border-radius:0;filter:none;animation:none;transition:transform 600ms var(--ease)}
+@media (hover:hover){.cmp-card:hover .cmp-media.is-photo img{transform:scale(1.035)}}
+@media (prefers-reduced-motion:reduce){.cmp-card:hover .cmp-media.is-photo img{transform:none}}
+html[data-reduced-motion=true] .cmp-card:hover .cmp-media.is-photo img{transform:none}
