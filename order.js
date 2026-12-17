@@ -8,6 +8,9 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const GOAL = brand.rewardsGoal || 5;
 const live = Boolean(brand.supabaseUrl && brand.supabaseAnonKey && window.supabase?.createClient);
+// Read before the client strips them from the URL: a link that fails (opened in another browser, used twice, expired) otherwise signs nobody in and says nothing.
+const authUrl = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+const linkCode = authUrl.has('code'), linkError = authUrl.get('error_description');
 const sb = live ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
 }) : null;
@@ -211,6 +214,26 @@ async function sendLink(email, source) {
   if (error) throw error;
 }
 
+// The email carries a 6-digit code too, so sign-in also works when the link opens in a different browser or on a phone.
+function codeForm(after, email) {
+  after.parentElement.querySelector('[data-code-form]')?.remove();
+  const f = document.createElement('form'), id = `code-${Date.now()}`;
+  f.className = 'rewards-form'; f.dataset.codeForm = ''; f.noValidate = true;
+  f.innerHTML = `<label for="${id}">or type the code from the email</label><div class="rewards-field"><input id="${id}" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required><button type="submit" class="pop-btn">sign in</button></div><p class="small rewards-status" aria-live="polite"></p>`;
+  after.after(f);
+  const input = $('input', f), status = $('.rewards-status', f), btn = $('button', f);
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const token = input.value.replace(/\D/g, '');
+    if (token.length < 6) { input.setAttribute('aria-invalid', 'true'); status.textContent = 'Enter the 6-digit code from the email.'; input.focus(); return; }
+    input.removeAttribute('aria-invalid'); btn.disabled = true; status.textContent = 'Checking…';
+    const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' }).catch(() => ({ error: {} }));
+    btn.disabled = false;
+    if (error) { status.textContent = 'That code didn’t work. Only the newest email’s code works, and it expires after an hour.'; return; }
+    f.remove();
+  });
+}
+
 /* ---------- rewards card ---------- */
 async function renderRewards() {
   const member = $('[data-rewards-member]'), progress = $('[data-rewards-progress]'), stamps = $$('[data-stamp]');
@@ -242,6 +265,7 @@ $$('[data-rewards-form]').forEach(form => {
     try {
       await sendLink(email, form.closest('[data-rewards-pop]') ? 'popup' : 'rewards');
       status.textContent = `Check ${email} for a link to finish joining. It signs you in and starts your rewards card.`;
+      codeForm(form, email);
       track('rewards_join', form.closest('[data-rewards-pop]') ? 'popup' : 'rewards');
       try { sessionStorage.setItem('normie-rewards-pop', 'closed'); } catch (err) {}
     } catch (err) {
@@ -307,7 +331,7 @@ signinForm?.addEventListener('submit', async e => {
   input.removeAttribute('aria-invalid');
   if (!sb) { status.textContent = 'Preview only: accounts aren’t connected yet.'; return; }
   btn.disabled = true; status.textContent = 'Sending…';
-  try { await sendLink(email, 'sign-in'); status.textContent = `Check ${email} for your sign-in link. You can close this window.`; }
+  try { await sendLink(email, 'sign-in'); status.textContent = `Check ${email} for your sign-in link, or type the code from that email below.`; codeForm(signinForm, email); }
   catch (err) { status.textContent = /rate|security/i.test(err?.message || '') ? 'Too many tries. Wait a minute, then try again.' : 'That didn’t go through. Try again in a moment.'; }
   finally { btn.disabled = false; }
 });
@@ -377,6 +401,11 @@ if (sb) {
     const wasSignedIn = Boolean(session); session = s;
     renderAccount(); renderRewards();
     if (event === 'SIGNED_IN' && !wasSignedIn) toast(`Signed in as ${s.user.email}.`);
+  });
+  if (linkCode || linkError) sb.auth.getSession().then(({ data }) => {
+    if (data.session) return;
+    toast('That sign-in link didn’t work here. Open sign in and use the 6-digit code from the email instead.');
+    history.replaceState(null, '', location.pathname);
   });
 } else {
   renderRewards();

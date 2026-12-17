@@ -9,6 +9,9 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const DEMO = LOCAL && new URLSearchParams(location.search).has('demo');
 const ADMIN_URL = new URL('./', import.meta.url).href;
+// Read before the client strips it: a failed link otherwise lands on the sign-in form with no explanation.
+const authUrl = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+const linkFailed = authUrl.has('code') || authUrl.has('error_description');
 const sb = !DEMO && brand.supabaseUrl && brand.supabaseAnonKey && window.supabase?.createClient
   ? window.supabase.createClient(brand.supabaseUrl, brand.supabaseAnonKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
@@ -390,7 +393,22 @@ $('[data-signin]').addEventListener('submit', async e => {
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: ADMIN_URL, shouldCreateUser: true } })
     .catch(() => ({ error: { message: 'network' } }));
   btn.disabled = false;
-  status.textContent = error ? 'Couldn’t send the link. Check the database connection and try again.' : `Check ${email} for your sign-in link.`;
+  status.textContent = error
+    ? (/rate|security/i.test(error.message || '') ? 'Too many tries. Wait a minute, then try again.' : 'Couldn’t send the link. Check the database connection and try again.')
+    : `Check ${email} for your sign-in link. If it opens in another browser or on your phone, type the email's code below instead.`;
+  if (!error) { codeEmail = email; $('[data-code]').hidden = false; }
+});
+// The email also carries a 6-digit code, which works in any browser (links only work in the browser that asked for them).
+let codeEmail = '';
+$('[data-code]').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = $('#admin-code'), status = $('[data-code-status]'), btn = $('[data-code] button');
+  const token = input.value.replace(/\D/g, '');
+  if (token.length < 6) { status.textContent = 'Enter the 6-digit code from the email.'; input.focus(); return; }
+  btn.disabled = true; status.textContent = 'Checking…';
+  const { error } = await sb.auth.verifyOtp({ email: codeEmail, token, type: 'email' }).catch(() => ({ error: {} }));
+  btn.disabled = false;
+  status.textContent = error ? 'That code didn’t work. Only the newest email’s code works, and it expires after an hour.' : '';
 });
 $('[data-signout]').addEventListener('click', async () => {
   if (DEMO) return;
@@ -422,7 +440,11 @@ if (DEMO) {
     if (!changed) return;
     if (s) load(); else show('signin');
   });
-  sb.auth.getSession().then(({ data }) => { if (!data.session) show('signin'); })
+  sb.auth.getSession().then(({ data }) => {
+    if (data.session) return;
+    show('signin');
+    if (linkFailed) $('[data-signin-status]').textContent = 'That link didn’t work in this browser. Links only work once, in the browser that asked for them. Send a new one and use its code.';
+  })
     .catch(() => { notice('Could not reach the database.'); show('signin'); });
 }
 
