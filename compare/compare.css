@@ -75,3 +75,31 @@ html[data-reduced-motion=true] .cmp-card,html[data-reduced-motion=true] .cmp-med
 @media (hover:hover){.cmp-card:hover .cmp-media.is-photo img{transform:scale(1.035)}}
 @media (prefers-reduced-motion:reduce){.cmp-card:hover .cmp-media.is-photo img{transform:none}}
 html[data-reduced-motion=true] .cmp-card:hover .cmp-media.is-photo img{transform:none}
+/* cart in the header, fly-to-cart, toast */
+.cmp-cart{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--ink);transition:background .25s var(--ease)}
+.cmp-cart:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.cmp-cart:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.cmp-cart svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cmp-cart-count{position:absolute;top:3px;right:1px;min-width:18px;height:18px;padding:0 5px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--sage,#dce3ce);color:var(--ink);font-size:10.5px;font-weight:600;line-height:1;transform:scale(0);transition:transform .35s var(--ease)}
+.cmp-cart.has-items .cmp-cart-count{transform:scale(1)}
+.cmp-cart.is-bump{animation:cmp-bump .55s var(--ease)}
+.cmp-cart.is-bump .cmp-cart-count{animation:cmp-pop .55s var(--ease)}
+@keyframes cmp-bump{0%{transform:scale(1)}35%{transform:scale(1.18) rotate(-6deg)}70%{transform:scale(.96) rotate(2deg)}100%{transform:none}}
+@keyframes cmp-pop{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}
+.cmp-fly{position:fixed;z-index:300;pointer-events:none;object-fit:cover;border-radius:18px;box-shadow:0 14px 30px rgba(40,30,20,.22);will-change:transform,opacity}
+.cmp-cta{position:relative;overflow:hidden}
+.cmp-cta.is-added{background:color-mix(in srgb,var(--f-ink) 82%,#000)}
+.cmp-cta.is-added::after{content:"added ✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:inherit;color:#fff;font-size:13px;font-weight:600;border-radius:inherit;animation:cmp-added .3s var(--ease)}
+@keyframes cmp-added{from{opacity:0;transform:translateY(40%)}to{opacity:1;transform:none}}
+.cmp-toast{position:fixed;z-index:310;left:50%;bottom:max(18px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:16px;width:min(520px,calc(100vw - 24px));padding:14px 16px 14px 20px;border-radius:20px;background:#fffdf8;color:var(--ink);box-shadow:0 18px 40px rgba(40,30,20,.16),0 0 0 1px rgba(48,66,54,.08);transform:translate(-50%,140%);opacity:0;pointer-events:none}
+.cmp-toast.is-in{animation:cmp-toast-in .5s var(--ease) forwards;pointer-events:auto}
+.cmp-toast.is-out{animation:cmp-toast-out .4s var(--ease) forwards}
+@keyframes cmp-toast-in{from{transform:translate(-50%,140%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@keyframes cmp-toast-out{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,140%);opacity:0}}
+.cmp-toast p{margin:0;flex:1;font-size:14px;line-height:1.35}
+.cmp-toast p b{display:block;font-weight:600}
+.cmp-toast p span{font-size:12.5px;opacity:.7}
+.cmp-toast a{flex:none;padding:10px 16px;border-radius:999px;background:var(--ink);color:#fff;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+@media (max-width:800px){.cmp-cart{width:40px;height:40px}}
+@media (prefers-reduced-motion:reduce){.cmp-cart.is-bump,.cmp-cart.is-bump .cmp-cart-count,.cmp-cta.is-added::after{animation:none}.cmp-toast.is-in{animation:none;transform:translate(-50%,0);opacity:1}.cmp-toast.is-out{animation:none;opacity:0}}
+html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] .cmp-cart.is-bump .cmp-cart-count{animation:none}
