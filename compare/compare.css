@@ -10,9 +10,9 @@
 .cmp-card{display:flex;flex-direction:column;background:var(--f-bg);color:var(--f-ink);border-radius:28px;padding:14px;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 18px 40px -28px color-mix(in srgb,var(--f-ink) 45%,transparent);transition:transform 420ms var(--ease),box-shadow 420ms var(--ease);animation:cmp-in 800ms var(--ease) both;animation-delay:calc(120ms + var(--i,0) * 110ms)}
 .cmp-post{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px;font-size:14px}
 .cmp-post .post-avatar{background:var(--f-ink);color:var(--f-tint)}
-.cmp-media{position:relative;display:grid;place-items:center;height:clamp(300px,30vw,380px);border-radius:20px;background:radial-gradient(120% 80% at 50% 30%,var(--f-tint),color-mix(in srgb,var(--f-bg) 70%,#fff));overflow:hidden}
+.cmp-media{position:relative;display:grid;place-items:center;--mh:clamp(300px,30vw,380px);height:var(--mh);border-radius:20px;background:radial-gradient(120% 80% at 50% 30%,var(--f-tint),color-mix(in srgb,var(--f-bg) 70%,#fff));overflow:hidden}
 .cmp-media::after{content:"";position:absolute;left:50%;bottom:9%;width:46%;height:14px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--f-ink) 22%,transparent),transparent);animation:cmp-shadow 5.2s ease-in-out infinite;animation-delay:calc(var(--i,0) * -1.7s)}
-.cmp-media img{position:relative;z-index:1;height:78%;width:auto;border-radius:3px;filter:drop-shadow(0 10px 14px color-mix(in srgb,var(--f-ink) 22%,transparent));animation:cmp-float 5.2s ease-in-out infinite;animation-delay:calc(var(--i,0) * -1.7s);transition:transform 420ms var(--ease)}
+.cmp-media img{position:relative;z-index:1;height:calc(var(--mh) * .78);width:auto;max-width:none;border-radius:3px;filter:drop-shadow(0 10px 14px color-mix(in srgb,var(--f-ink) 22%,transparent));animation:cmp-float 5.2s ease-in-out infinite;animation-delay:calc(var(--i,0) * -1.7s);transition:transform 420ms var(--ease)}
 .cmp-body{display:flex;flex-direction:column;flex:1;padding:22px 10px 8px}
 .cmp-kicker{margin:0 0 10px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700}
 .cmp-name{margin:0;font-size:clamp(40px,4.4vw,64px);line-height:.95;letter-spacing:-.06em;font-weight:700}
@@ -50,8 +50,8 @@
  .cmp-post{justify-content:center;height:34px;padding:0}
  .cmp-post .post-user,.cmp-post .post-tag{display:none}
  .cmp-post .post-avatar{width:24px;height:24px;font-size:10px}
- .cmp-media{height:200px;border-radius:15px}
- .cmp-media img{height:84%}
+ .cmp-media{--mh:200px;border-radius:15px}
+ .cmp-media img{height:calc(var(--mh) * .84)}
  .cmp-media::after{height:10px;width:60%}
  .cmp-body{padding:12px 4px 4px;text-align:center;align-items:center}
  .cmp-kicker{font-size:9px;letter-spacing:.12em;margin-bottom:6px}
