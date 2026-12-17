@@ -120,3 +120,6 @@ html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] 
 .cmp-home:has(+ .story-static){padding-bottom:0}
 .story-static.story-after-packs{margin-top:0;height:auto}
 .story-static.story-after-packs .story-hint{position:static;padding:18px 0}
+/* phones: room for the cart next to the centered wordmark (search stays in the menu's flavor links) */
+@media(max-width:480px){.header-actions [data-open="search"]{display:none}}
+@media(max-width:400px){.cmp-cart{width:34px;height:34px}.header-actions{gap:2px}}

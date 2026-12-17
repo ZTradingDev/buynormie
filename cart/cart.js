@@ -1,62 +1,107 @@
-// Cart page: shows the box picked with the 6-pack / 12-pack buttons as a cart line.
-// The box holds one pack (localStorage "normie-box"); "normie-cart-pick" says something was added.
-// order.js on this page runs checkout from the same box: today the reserve email step, Stripe once checkout is live.
+// Cart page: every pack added with the 6-pack / 12-pack buttons, one line per pack, with quantities.
+// The cart lives in localStorage "normie-cart" (compare/cart-store.js).
+// Checkout: before launch it reserves the whole cart by email and takes no payment.
 import { brand } from '../config.js?v=20261116a';
+import { load, setQty, count, mixOf, NAMES, MAX_QTY, MAX_BOXES } from '../compare/cart-store.js?v=20261217a';
+import { rpc, reserveBox, track, validEmail } from '../api.js?v=20261116a';
 
 const $ = (s, el = document) => el.querySelector(s);
-const FLAVORS = ['matcha', 'acai', 'coffee'];
-const NAMES = { matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' };
-const PACKS = {
-  special: { size: 12, label: 'the normie special', price: brand.specialPrice },
-  6: { size: 6, label: '6-pack', price: brand.pack6Price },
-  12: { size: 12, label: '12-pack', price: brand.pack12Price },
-};
-const money = n => typeof n === 'number' ? new Intl.NumberFormat('en-US', { style: 'currency', currency: brand.currency || 'USD' }).format(n) : 'price at launch';
-const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const PACKS = { 6: { size: 6, label: '6-pack', price: brand.pack6Price }, 12: { size: 12, label: '12-pack', price: brand.pack12Price } };
+const money = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: brand.currency || 'USD' }).format(n);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const cents = n => Math.round(n * 100);
+const live = $('[data-cart-live]');
+const say = t => { if (live) live.textContent = t; };
 
-function item() {
-  const pick = read('normie-cart-pick'), box = read('normie-box');
-  if (!pick || !box || !PACKS[box.pack]) return null;
-  const P = PACKS[box.pack], mix = box.mix || {};
-  const only = FLAVORS.find(k => (mix[k] | 0) === P.size) || null;
-  const parts = FLAVORS.filter(k => (mix[k] | 0) > 0).map(k => `${mix[k]} ${NAMES[k]}`);
-  return {
-    name: only ? `${P.label} of ${NAMES[only]}` : P.label,
-    detail: only ? `${P.size} sticks · all ${NAMES[only]}` : `${P.size} sticks · ${parts.join(', ')}`,
-    only, price: P.price, mix,
-  };
-}
+const nameOf = l => `${PACKS[l.pack].label} of ${NAMES[l.flavor]}`;
+const totalOf = lines => lines.reduce((a, l) => a + cents(PACKS[l.pack].price) * l.qty, 0) / 100;
+const summary = lines => lines.map(l => `${l.qty} × ${nameOf(l)}`).join(', ');
+const items = n => `${n} ${n === 1 ? 'item' : 'items'}`;
 
 function render() {
-  const it = item(), full = $('[data-cart-full]'), empty = $('[data-cart-empty]');
-  full.hidden = !it; empty.hidden = Boolean(it);
-  if (!it) { document.title = 'your cart · normie.'; return; }
-  const media = it.only
-    ? `<img src="../assets/pouch-concept-${it.only}.webp" alt="" width="640" height="800" loading="eager" decoding="async">`
-    : `<span class="cart-swatch" aria-hidden="true">${FLAVORS.filter(k => it.mix[k] > 0).map(k => `<i class="sw-${k}"></i>`).join('')}</span>`;
-  const href = it.only ? `../products/${it.only}/index.html` : '../compare/index.html';
-  $('[data-cart-list]').innerHTML = `<li class="cart-item">
-    <a class="cart-thumb${it.only ? ` cart-thumb-${it.only}` : ''}" href="${href}" tabindex="-1" aria-hidden="true">${media}</a>
-    <div class="cart-info"><a class="cart-name" href="${href}">${esc(it.name)}</a><p class="cart-detail">${esc(it.detail)}</p>
-      <button type="button" class="cart-remove" data-cart-remove aria-label="Remove ${esc(it.name)} from your cart">remove</button></div>
-    <p class="cart-qty"><span class="sr-only">quantity</span>1</p>
-    <p class="cart-price">${money(it.price)}</p></li>`;
-  const total = money(it.price);
+  const lines = load(), full = $('[data-cart-full]'), empty = $('[data-cart-empty]');
+  full.hidden = !lines.length; empty.hidden = Boolean(lines.length);
+  const n = count(lines);
+  document.title = n ? `your cart (${n}) · normie.` : 'your cart · normie.';
+  if (!lines.length) { form && (form.hidden = true); return; }
+  const room = MAX_BOXES - n;
+  $('[data-cart-list]').innerHTML = lines.map(l => {
+    const P = PACKS[l.pack], name = esc(nameOf(l)), href = `../products/${l.flavor}/index.html`, key = `${l.pack}:${l.flavor}`;
+    return `<li class="cart-item" data-line="${key}">
+    <a class="cart-thumb cart-thumb-${l.flavor}" href="${href}" tabindex="-1" aria-hidden="true"><img src="../assets/pouch-concept-${l.flavor}.webp" alt="" width="528" height="784" loading="eager" decoding="async"></a>
+    <div class="cart-info"><a class="cart-name" href="${href}">${name}</a><p class="cart-detail">${P.size} sticks · all ${esc(NAMES[l.flavor])} · ${money(P.price)} each</p>
+      <button type="button" class="cart-remove" data-cart-remove="${key}" aria-label="Remove ${name} from your cart">remove</button></div>
+    <div class="cart-qty" role="group" aria-label="Quantity of ${name}">
+      <button type="button" class="cart-step" data-cart-step="-1" data-key="${key}" aria-label="One fewer ${name}">−</button>
+      <output class="cart-n">${l.qty}</output>
+      <button type="button" class="cart-step" data-cart-step="1" data-key="${key}" aria-label="One more ${name}"${l.qty >= MAX_QTY || room <= 0 ? ' disabled' : ''}>+</button></div>
+    <p class="cart-price">${money(cents(P.price) * l.qty / 100)}</p></li>`;
+  }).join('');
+  const total = money(totalOf(lines));
   $('[data-cart-subtotal]').textContent = total;
   $('[data-cart-total]').textContent = total;
-  // prelaunch: checkout reserves the box by email and takes no payment
+  const label = $('[data-cart-items]'); if (label) label.textContent = items(n);
+  // prelaunch: checkout reserves the cart by email and takes no payment
   $('[data-cart-due]').hidden = Boolean(brand.checkoutLive);
-  document.title = 'your cart (1) · normie.';
+  const what = $('[data-cart-reserve-what]'); if (what) what.textContent = summary(lines);
 }
 
+const lineFrom = key => { const [pack, flavor] = String(key).split(':'); return { pack, flavor }; };
 document.addEventListener('click', e => {
-  if (!e.target.closest('[data-cart-remove]')) return;
-  try { localStorage.removeItem('normie-cart-pick'); } catch {}
+  const step = e.target.closest('[data-cart-step]'), rm = e.target.closest('[data-cart-remove]');
+  if (!step && !rm) return;
+  const key = step ? step.dataset.key : rm.dataset.cartRemove, { pack, flavor } = lineFrom(key);
+  const line = load().find(l => l.pack === pack && l.flavor === flavor);
+  if (!line) return;
+  const lines = setQty(pack, flavor, rm ? 0 : line.qty + Number(step.dataset.cartStep));
   render();
-  dispatchEvent(new StorageEvent('storage', { key: 'normie-cart-pick' }));
-  $('[data-cart-live]') && ($('[data-cart-live]').textContent = 'Removed. Your cart is empty.');
-  $('[data-cart-empty] a')?.focus({ preventScroll: true });
+  const name = nameOf({ pack, flavor }), left = lines.find(l => l.pack === pack && l.flavor === flavor);
+  say(left ? `${left.qty} × ${name}. ${items(count(lines))} in your cart.` : `Removed ${name}. ${lines.length ? `${items(count(lines))} in your cart.` : 'Your cart is empty.'}`);
+  // keep focus on the same control after the list is redrawn
+  if (left && step) $(`[data-cart-step="${step.dataset.cartStep}"][data-key="${key}"]`)?.focus({ preventScroll: true });
+  else if (lines.length) $('.cart-name')?.focus({ preventScroll: true });
+  else $('[data-cart-empty] a')?.focus({ preventScroll: true });
 });
-addEventListener('storage', e => { if (!e.key || e.key === 'normie-cart-pick' || e.key === 'normie-box') render(); });
+addEventListener('storage', e => { if (!e.key || e.key === 'normie-cart') render(); });
+addEventListener('pageshow', render);
+
+/* ---------- checkout: reserve the whole cart (prelaunch) ---------- */
+const btn = $('[data-cart-checkout]'), status = $('[data-cart-status]'), form = $('[data-cart-reserve]');
+btn?.addEventListener('click', () => {
+  if (!load().length) return;
+  // Stripe checkout takes one box today (backend/functions/create-checkout); it needs the cart before it can go live here.
+  if (brand.checkoutLive) { status.textContent = 'Checkout for your whole cart opens at launch. Nothing was charged.'; return; }
+  form.hidden = false;
+  render();
+  $('input[type=email]', form).focus();
+  track('reserve_open', 'cart');
+});
+
+// The whole cart goes to reserve_cart. Until that database function is installed
+// (backend/migrations/2026-12-17-cart.sql), the older reserve_box saves the email and the first line only.
+async function reserveCart(email, lines) {
+  const r = await rpc('reserve_cart', { p_email: email, p_items: lines.map(l => ({ pack: l.pack, mix: mixOf(l), qty: l.qty })), p_source: 'cart' });
+  if (!r.missing) return { ok: r.ok, saved: lines };
+  const first = lines[0];
+  const old = await reserveBox(email, first.pack, mixOf(first), 'cart');
+  return { ok: old.ok, saved: [{ ...first, qty: 1 }] };
+}
+
+form?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = $('input[type=email]', form), note = $('[data-cart-reserve-status]', form), submit = $('button[type=submit]', form);
+  const email = input.value.trim().toLowerCase(), lines = load();
+  if (!validEmail(email)) { input.setAttribute('aria-invalid', 'true'); note.textContent = 'Enter a valid email address, like you@email.com.'; input.focus(); return; }
+  if (!lines.length) { note.textContent = 'Your cart is empty.'; return; }
+  input.removeAttribute('aria-invalid');
+  submit.disabled = true; note.textContent = 'Saving your cart…';
+  const r = await reserveCart(email, lines);
+  submit.disabled = false;
+  if (!r.ok) { note.textContent = 'That didn’t go through. Try again in a moment.'; return; }
+  note.textContent = `Reserved: ${summary(r.saved)}. We’ll email ${email} first when boxes ship. No payment taken.`;
+  status.textContent = 'Your cart is reserved. Change it anytime and save again.';
+  try { localStorage.setItem('normie-reserved', JSON.stringify({ email, items: r.saved, at: Date.now() })); } catch {}
+  track('cart_reserved', `${lines.length}l:${count(lines)}b${r.saved === lines ? '' : ':partial'}`);
+});
+
 render();

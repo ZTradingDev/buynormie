@@ -1,38 +1,27 @@
-// Home page: the 6-pack and 12-pack buttons put that pack in your box and keep you where you are.
-// order.js fills the box (localStorage "normie-box") and fires "normie:pack-added"; this shows it:
-// the bag flies into the header cart, the badge pops, and a note offers "view cart".
-// The header cart opens the cart page (cart/), which reads the same two keys.
-// The box holds one pack at a time, so another pick replaces it.
+// Home page: every 6-pack and 12-pack button adds that pack to the cart on top of what is there,
+// and keeps you where you are: the bag flies into the header cart, the badge pops, and a note offers "view cart".
+// The header cart opens the cart page (cart/), which reads the same cart (compare/cart-store.js).
+import { add, count, load, NAMES, SIZES, MAX_QTY } from './cart-store.js?v=20261217a';
 const $ = (s, el = document) => el.querySelector(s);
-const NAMES = { matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' };
 const PRICES = { 6: '$17.99', 12: '$34.99' };
-const SIZES = { 6: 6, 12: 12 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reducedMotion === 'true';
-const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 const cart = $('[data-cart]');
-const count = $('[data-cart-count]');
+const badge = $('[data-cart-count]');
 const live = $('[data-cart-live]');
 
 const CART_URL = new URL('../cart/', import.meta.url).href;
-// What the last 6/12-pack button put in, while the box still holds exactly that.
-function current() {
-  const pick = read('normie-cart-pick'), box = read('normie-box');
-  if (!pick || !box || String(box.pack) !== String(pick.pack)) return null;
-  return (box.mix?.[pick.flavor] | 0) === SIZES[pick.pack] ? pick : null;
-}
-// The cart holds one box once something was added, until it is removed on the cart page.
-const inCart = () => Boolean(read('normie-cart-pick') && read('normie-box'));
 function paint() {
   if (!cart) return;
-  const n = inCart() ? 1 : 0;
-  count.textContent = String(n);
-  cart.classList.toggle('has-items', Boolean(n));
-  cart.setAttribute('aria-label', n ? 'Your cart, 1 item. Open your cart' : 'Your cart is empty. Open your cart');
+  const n = count();
+  badge.textContent = n > 99 ? '99+' : String(n);
+  cart.classList.toggle('has-items', n > 0);
+  cart.setAttribute('aria-label', n ? `Your cart, ${n} ${n === 1 ? 'item' : 'items'}. Open your cart` : 'Your cart is empty. Open your cart');
 }
 paint();
 addEventListener('storage', paint);
+addEventListener('normie:cart', paint);
+addEventListener('pageshow', paint);
 
 let toastTimer = 0;
 function toast(lead, sub) {
@@ -48,13 +37,14 @@ function toast(lead, sub) {
   toastTimer = setTimeout(() => { t.classList.remove('is-in'); t.classList.add('is-out'); }, 4200);
 }
 
-function fly(from, done) {
+function fly(from, flavor, done) {
   const src = from.closest('.cmp-card')?.querySelector('.cmp-media img');
-  const rectOf = cart && cart.getBoundingClientRect();
-  if (!src || !rectOf?.width || reduced()) { done(); return; }
-  const a = src.getBoundingClientRect(), b = rectOf;
+  const b = cart && cart.getBoundingClientRect();
+  if (!b?.width || reduced()) { done(); return; }
+  // a button outside the pack cards (the story) flies its flavor's bag from the button itself
+  const a = src ? src.getBoundingClientRect() : (() => { const r = from.getBoundingClientRect(); return { left: r.left + r.width / 2 - 60, top: r.top - 150, width: 120, height: 178 }; })();
   if (!a.width) { done(); return; }
-  const img = new Image(); img.src = src.currentSrc || src.src; img.alt = ''; img.className = 'cmp-fly';
+  const img = new Image(); img.src = src ? (src.currentSrc || src.src) : new URL(`../assets/pouch-concept-${flavor}.webp`, import.meta.url).href; img.alt = ''; img.className = 'cmp-fly';
   const w = Math.min(a.width, 160), h = w * (a.height / a.width);
   const x0 = a.left + a.width / 2 - w / 2, y0 = a.top + a.height / 2 - h / 2;
   Object.assign(img.style, { left: `${x0}px`, top: `${y0}px`, width: `${w}px`, height: `${h}px` });
@@ -69,21 +59,28 @@ function fly(from, done) {
   ], { duration: 900, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' }).finished.then(() => { img.remove(); done(); }, () => { img.remove(); done(); });
 }
 
-document.addEventListener('normie:pack-added', e => {
-  const { pack, flavor, button } = e.detail || {};
+// Any 6-pack / 12-pack button on the page. Without JavaScript the link goes to the builder instead.
+document.addEventListener('click', e => {
+  const button = e.target.closest('[data-quick-pack]');
+  if (!button || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const pack = String(button.dataset.quickPack), flavor = button.dataset.quickFlavor;
   if (!SIZES[pack] || !NAMES[flavor]) return;
-  const before = current(), had = inCart();
-  const same = before && String(before.pack) === String(pack) && before.flavor === flavor;
-  const pick = { pack: String(pack), flavor };
-  write('normie-cart-pick', { ...pick, at: Date.now() });
-
-  if (button) { button.classList.add('is-added'); setTimeout(() => button.classList.remove('is-added'), 1400); }
-  fly(button || document.body, () => {
+  e.preventDefault();
+  const { line, added } = add(pack, flavor);
+  const name = `${pack}-pack of ${NAMES[flavor]}`, n = count();
+  if (!added) {
+    const why = line && line.qty >= MAX_QTY ? `You have the most ${name}s one cart can hold (${MAX_QTY}).` : 'Your cart is full (50 boxes).';
+    toast(why, 'Open your cart to change quantities.');
+    if (live) live.textContent = why;
+    return;
+  }
+  button.classList.add('is-added'); setTimeout(() => button.classList.remove('is-added'), 1400);
+  fly(button, flavor, () => {
     paint();
     if (cart && !reduced()) { cart.classList.remove('is-bump'); void cart.offsetWidth; cart.classList.add('is-bump'); }
   });
-  const name = `${pack}-pack of ${NAMES[flavor]}`;
-  const lead = same ? `Your ${name} is already in your cart.` : had ? `${name[0].toUpperCase()}${name.slice(1)} is now in your cart, in place of your last pick.` : `${name[0].toUpperCase()}${name.slice(1)} added to your cart.`;
-  toast(lead, `${PRICES[pack]} · reserve now, no payment until launch.`);
-  if (live) live.textContent = `${lead} Your cart holds one box at a time.`;
+  const lead = line.qty > 1 ? `${line.qty} × ${name} in your cart.` : `${name[0].toUpperCase()}${name.slice(1)} added to your cart.`;
+  toast(lead, `${PRICES[pack]} each · ${n} ${n === 1 ? 'item' : 'items'} in your cart.`);
+  if (live) live.textContent = `${lead} ${n} ${n === 1 ? 'item' : 'items'} in your cart.`;
+  document.dispatchEvent(new CustomEvent('normie:pack-added', { detail: { pack, flavor, qty: line.qty } }));
 });
