@@ -1,6 +1,7 @@
 // Home page: the 6-pack and 12-pack buttons put that pack in your box and keep you where you are.
 // order.js fills the box (localStorage "normie-box") and fires "normie:pack-added"; this shows it:
-// the bag flies into the header cart, the badge pops, and a note offers "view box".
+// the bag flies into the header cart, the badge pops, and a note offers "view cart".
+// The header cart opens the cart page (cart/), which reads the same two keys.
 // The box holds one pack at a time, so another pick replaces it.
 const $ = (s, el = document) => el.querySelector(s);
 const NAMES = { matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' };
@@ -14,27 +15,31 @@ const cart = $('[data-cart]');
 const count = $('[data-cart-count]');
 const live = $('[data-cart-live]');
 
-// The badge shows a pack only while the box still holds the pack picked with these buttons.
+const CART_URL = new URL('../cart/', import.meta.url).href;
+// What the last 6/12-pack button put in, while the box still holds exactly that.
 function current() {
   const pick = read('normie-cart-pick'), box = read('normie-box');
   if (!pick || !box || String(box.pack) !== String(pick.pack)) return null;
   return (box.mix?.[pick.flavor] | 0) === SIZES[pick.pack] ? pick : null;
 }
-function paint(pick) {
+// The cart holds one box once something was added, until it is removed on the cart page.
+const inCart = () => Boolean(read('normie-cart-pick') && read('normie-box'));
+function paint() {
   if (!cart) return;
-  count.textContent = pick ? '1' : '0';
-  cart.classList.toggle('has-items', Boolean(pick));
-  cart.setAttribute('aria-label', pick ? `Your box: ${pick.pack}-pack of ${NAMES[pick.flavor]}. Open your box` : 'Your box. Open the box builder');
+  const n = inCart() ? 1 : 0;
+  count.textContent = String(n);
+  cart.classList.toggle('has-items', Boolean(n));
+  cart.setAttribute('aria-label', n ? 'Your cart, 1 item. Open your cart' : 'Your cart is empty. Open your cart');
 }
-paint(current());
-addEventListener('storage', () => paint(current()));
+paint();
+addEventListener('storage', paint);
 
 let toastTimer = 0;
 function toast(lead, sub) {
   let t = $('.cmp-toast');
   if (!t) {
     t = document.createElement('div'); t.className = 'cmp-toast';
-    t.innerHTML = '<p><b></b> <span></span></p><a href="#order" data-track="cta_view_box_home">view box ↓</a>';
+    t.innerHTML = `<p><b></b> <span></span></p><a href="${CART_URL}" data-track="cta_view_cart_home">view cart →</a>`;
     document.body.appendChild(t);
   }
   $('b', t).textContent = lead; $('span', t).textContent = sub;
@@ -67,18 +72,18 @@ function fly(from, done) {
 document.addEventListener('normie:pack-added', e => {
   const { pack, flavor, button } = e.detail || {};
   if (!SIZES[pack] || !NAMES[flavor]) return;
-  const before = current();
+  const before = current(), had = inCart();
   const same = before && String(before.pack) === String(pack) && before.flavor === flavor;
   const pick = { pack: String(pack), flavor };
   write('normie-cart-pick', { ...pick, at: Date.now() });
 
   if (button) { button.classList.add('is-added'); setTimeout(() => button.classList.remove('is-added'), 1400); }
   fly(button || document.body, () => {
-    paint(pick);
+    paint();
     if (cart && !reduced()) { cart.classList.remove('is-bump'); void cart.offsetWidth; cart.classList.add('is-bump'); }
   });
   const name = `${pack}-pack of ${NAMES[flavor]}`;
-  const lead = same ? `Your ${name} is already in your box.` : before ? `Your box is now a ${name}.` : `${name[0].toUpperCase()}${name.slice(1)} added to your box.`;
+  const lead = same ? `Your ${name} is already in your cart.` : had ? `${name[0].toUpperCase()}${name.slice(1)} is now in your cart, in place of your last pick.` : `${name[0].toUpperCase()}${name.slice(1)} added to your cart.`;
   toast(lead, `${PRICES[pack]} · reserve now, no payment until launch.`);
-  if (live) live.textContent = `${lead} Your box holds one pack at a time.`;
+  if (live) live.textContent = `${lead} Your cart holds one box at a time.`;
 });

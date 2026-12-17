@@ -108,3 +108,10 @@ html[data-reduced-motion=true] .cmp-card:hover .cmp-media.is-photo img{transform
 @media (max-width:800px){.cmp-cart{width:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){.cmp-cart.is-bump,.cmp-cart.is-bump .cmp-cart-count,.cmp-cta.is-added::after,.story-cta.is-added::after{animation:none}.cmp-toast.is-in{animation:none;transform:translate(-50%,0);opacity:1}.cmp-toast.is-out{animation:none;opacity:0}}
 html[data-reduced-motion=true] .cmp-cart.is-bump,html[data-reduced-motion=true] .cmp-cart.is-bump .cmp-cart-count{animation:none}
+
+/* home: the packet story starts under the side-by-side section, so its stage is already pinned
+   (SCROLL cue and hanging string) as the packs scroll away, with no empty screen between them */
+.cmp-home{position:relative;z-index:3;background:var(--cream);box-shadow:0 0 0 100vmax var(--cream);clip-path:inset(0 -100vmax)}
+.story[data-story-lead]{margin-top:-100vh;margin-top:-100svh;height:calc(700vh + 100svh)}
+@media(max-width:800px){.story[data-story-lead]{height:calc(680vh + 100svh)}}
+.story-static[data-story-lead]{margin-top:0;height:auto}
