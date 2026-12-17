@@ -233,6 +233,9 @@ async function renderAccount() {
   $('[data-account-in]', dlg).hidden = !session;
   if (!session) return;
   $('[data-account-email]', dlg).textContent = session.user.email;
+  // Admins get a shortcut to /admin. The server decides who is an admin (is_admin RPC).
+  const adminBlock = $('[data-account-admin]', dlg);
+  if (adminBlock) sb.rpc('is_admin').then(({ data }) => { adminBlock.hidden = data !== true; }, () => {});
   const { n, code } = await renderRewards();
   $('[data-account-stamps]', dlg).textContent = code ? 'Your free box is ready. It’s applied automatically at checkout.' : `${n} of ${GOAL} stamps. ${GOAL - n} more ${GOAL - n === 1 ? 'box' : 'boxes'} to a free box.`;
   const { data: wc } = await sb.from('welcome_codes').select('code, percent_off, redeemed_at').maybeSingle();
