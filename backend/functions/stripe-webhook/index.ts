@@ -15,6 +15,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2.116.0';
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || 'sk_unset', { httpClient: Stripe.createFetchHttpClient() });
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 const GOAL = Math.max(1, Number(Deno.env.get('REWARDS_GOAL') ?? 5));
+// Free-box reward codes are paused: no new codes are issued. Set REWARDS_ON to 'true' in the
+// function's secrets to turn them back on (create-checkout also needs its reward lookup back).
+const REWARDS_ON = Deno.env.get('REWARDS_ON') === 'true';
 
 // One order line, as saved in orders.items and listed in the order emails and admin.
 type Item = { pack: string; qty: number; mix: Record<string, number>; unit_cents: number; label: string };
@@ -124,8 +127,8 @@ Deno.serve(async (req) => {
   const welcomeCode = s.metadata?.welcome_code || '';
   if (welcomeCode) await db.from('welcome_codes').update({ redeemed_at: now }).eq('code', welcomeCode).is('redeemed_at', null);
 
-  // Issue a free-box code each time paid boxes cross a multiple of GOAL.
-  if (!freeBox) {
+  // Issue a free-box code each time paid boxes cross a multiple of GOAL (paused unless REWARDS_ON).
+  if (REWARDS_ON && !freeBox) {
     const { data: rows } = await db.from('orders').select('boxes, free_box, free_boxes').eq('email', email).eq('status', 'paid');
     const paid = (rows ?? []).filter((r) => !r.free_box).reduce((a, r) => a + Math.max(0, r.boxes - (r.free_boxes ?? 0)), 0);
     const earned = Math.floor(paid / GOAL);

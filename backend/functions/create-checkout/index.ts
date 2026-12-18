@@ -115,23 +115,14 @@ Deno.serve(async (req) => {
       if (!isAdmin) return reply({ error: 'forbidden' }, 403);
     }
 
-    // Discounts for signed-in customers, applied automatically: a free box (rewards) first,
-    // otherwise their welcome code on their first paid order.
+    // Discounts for signed-in customers, applied automatically: their welcome code (10% off the
+    // whole cart) on their first paid order. Free-box reward codes are paused (REWARDS_ON in
+    // stripe-webhook), so checkout no longer looks them up or takes a box off.
     let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
-    let rewardCode = '';
+    const rewardCode = '';
     let welcomeCode = '';
     if (email && !test) {
-      const { data: reward } = await db.from('reward_codes').select('code, stripe_promo_id')
-        .eq('email', email).is('redeemed_at', null).order('created_at').limit(1).maybeSingle();
-      if (reward) {
-        // A reward is one free box. On a cart of several boxes it takes off the priciest box,
-        // so an older 100%-off code can never make a whole cart free.
-        const top = Math.max(...lines.map((l) => BOXES[l.pack].cents));
-        discounts = boxes > 1
-          ? [{ coupon: await ensureCoupon(stripe, `normie-free-box-${top}`, { amount_off: top, currency: 'usd', duration: 'once', name: 'free normie box' }) }]
-          : [{ promotion_code: reward.stripe_promo_id }];
-        rewardCode = reward.code;
-      } else if (userId) {
+      if (userId) {
         const { data: welcome } = await db.from('welcome_codes').select('code, percent_off')
           .eq('user_id', userId).is('redeemed_at', null).maybeSingle();
         const { count: paid } = await db.from('orders').select('id', { count: 'exact', head: true })

@@ -18,8 +18,8 @@ Secrets live only in Supabase Edge Function secrets. The site holds only the pub
 ## 2. Stripe
 No products, prices or coupons to create by hand: box prices live in
 `backend/functions/create-checkout/index.ts` (`BOXES`, keep in sync with `config.js`), and the
-welcome (10% off once, whole first order) and free-box (one box off, once) coupons are created
-automatically on first use. One checkout can hold up to 10 lines, 20 of a line and 50 boxes in all.
+welcome coupon (10% off once, whole first order) is created automatically on first use. Free-box
+reward codes are paused: checkout ignores them and the webhook issues none (REWARDS_ON). One checkout can hold up to 10 lines, 20 of a line and 50 boxes in all.
 1. Developers > API keys: copy the secret key (`sk_test_...` in test mode, `sk_live_...` once live).
 2. Developers > Webhooks > Add endpoint:
    `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
