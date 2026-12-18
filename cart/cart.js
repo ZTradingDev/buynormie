@@ -1,6 +1,7 @@
 // Cart page: every pack added with the 6-pack / 12-pack buttons, one line per pack, with quantities.
 // The cart lives in localStorage "normie-cart" (compare/cart-store.js).
-// Checkout: before launch it reserves the whole cart by email and takes no payment.
+// Checkout: before launch it reserves the whole cart by email and takes no payment;
+// once checkoutLive is on it opens Stripe checkout for every line.
 import { brand } from '../config.js?v=20261116a';
 import { load, setQty, count, mixOf, NAMES, MAX_QTY, MAX_BOXES } from '../compare/cart-store.js?v=20261217a';
 import { rpc, reserveBox, track, validEmail } from '../api.js?v=20261116a';
@@ -69,13 +70,33 @@ addEventListener('pageshow', render);
 const btn = $('[data-cart-checkout]'), status = $('[data-cart-status]'), form = $('[data-cart-reserve]');
 btn?.addEventListener('click', () => {
   if (!load().length) return;
-  // Stripe checkout takes one box today (backend/functions/create-checkout); it needs the cart before it can go live here.
-  if (brand.checkoutLive) { status.textContent = 'Checkout for your whole cart opens at launch. Nothing was charged.'; return; }
+  if (brand.checkoutLive) { payCart(); return; }
   form.hidden = false;
   render();
   $('input[type=email]', form).focus();
   track('reserve_open', 'cart');
 });
+
+// After launch: Stripe checkout for the whole cart. create-checkout sets every price itself;
+// the browser only sends which packs and how many.
+async function payCart() {
+  const lines = load();
+  btn.disabled = true; status.textContent = 'Opening secure checkout…';
+  try {
+    const r = await fetch(`${brand.supabaseUrl}/functions/v1/create-checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: brand.supabaseAnonKey, Authorization: `Bearer ${brand.supabaseAnonKey}` },
+      body: JSON.stringify({ items: lines.map(l => ({ pack: l.pack, mix: mixOf(l), qty: l.qty })) }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (r.status === 503) { status.textContent = 'Checkout opens at launch. Nothing was charged.'; return; }
+    if (!r.ok || !/^https:\/\/checkout\.stripe\.com\//.test(out.url || '')) throw new Error(out.error || 'no url');
+    track('checkout_open', `${lines.length}l:${count(lines)}b`);
+    location.href = out.url;
+  } catch (err) {
+    status.textContent = 'Checkout didn’t open. Try again in a moment.';
+  } finally { btn.disabled = false; }
+}
 
 // The whole cart goes to reserve_cart. Until that database function is installed
 // (backend/migrations/2026-12-17-cart.sql), the older reserve_box saves the email and the first line only.

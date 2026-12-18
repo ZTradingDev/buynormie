@@ -40,6 +40,12 @@ button.link.danger{color:#9b3b3b}
 fieldset.mix{border:1px solid var(--line);border-radius:12px;padding:10px 14px 14px;margin:0}
 legend{font-size:13px;color:var(--muted);padding:0 6px}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
+.test-lines{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.test-line{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(150px,1.4fr) 80px auto;gap:8px;align-items:end}
+.test-line .remove{min-height:40px}
+@media (max-width:640px){.test-line{grid-template-columns:1fr 1fr}}
+.lines{margin:0;padding:0;list-style:none}
+.lines li{white-space:nowrap}
 .hint{font-size:13px;margin:0}
 .card-head{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-bottom:12px}
 .card-head h2{margin:0}

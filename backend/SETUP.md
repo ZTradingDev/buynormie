@@ -18,7 +18,8 @@ Secrets live only in Supabase Edge Function secrets. The site holds only the pub
 ## 2. Stripe
 No products, prices or coupons to create by hand: box prices live in
 `backend/functions/create-checkout/index.ts` (`BOXES`, keep in sync with `config.js`), and the
-welcome (10% off once) and free-box (100% off once) coupons are created automatically on first use.
+welcome (10% off once, whole first order) and free-box (one box off, once) coupons are created
+automatically on first use. One checkout can hold up to 10 lines, 20 of a line and 50 boxes in all.
 1. Developers > API keys: copy the secret key (`sk_test_...` in test mode, `sk_live_...` once live).
 2. Developers > Webhooks > Add endpoint:
    `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
@@ -54,7 +55,12 @@ Secrets (Edge Functions > Secrets), entered by the account owner:
    if it's missing, the order still saves and the dashboard says the email didn't go out.
    Test orders get the email too, marked [TEST], so you can check it by using your own address.
 
-Test orders from the dashboard:
+Multi-pack orders (cart): run `backend/migrations/2026-12-18-cart-orders.sql` after
+`2026-12-17-cart.sql`. It adds `items`, `free_boxes` and `amount_subtotal` to orders, lists every
+pack in the new-order and shipping emails, and adds `admin_create_test_cart`. Then redeploy
+`create-checkout` and `stripe-webhook` from this repo. Older one-box orders keep working.
+
+Test orders from the dashboard (one row per pack, with flavor and quantity):
 - Simulated: writes an order with `is_test = true`, status `test`, and fires the new-order email
   (subject starts with "TEST"). Never counts toward revenue or rewards. Deletable from the dashboard.
 - Stripe test checkout: opens Stripe in test mode. Needs `STRIPE_TEST_SECRET_KEY` and

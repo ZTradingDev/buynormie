@@ -1,5 +1,6 @@
 // Supabase Edge Function: create-checkout
-// Creates a Stripe Checkout Session for one normie box and returns its URL.
+// Creates a Stripe Checkout Session for a whole cart (or one box) and returns its URL.
+// Body: {items: [{pack, mix, qty}, ...]} for a cart, or the older {pack, mix} for one box.
 // The price of each box is set here on the server (PRICES), never taken from the browser,
 // so no Stripe products or prices need to be created by hand.
 // Secrets (set in Supabase > Edge Functions > Secrets, never in the site code):
@@ -21,7 +22,7 @@ const BOXES: Record<string, { size: number; cents: number; label: string }> = {
   '6': { size: 6, cents: 1799, label: '6-pack' },
 };
 
-// Box choice from the browser, checked the same way as reserve_box in SQL.
+// Box choice from the browser, checked the same way as reserve_box / reserve_cart in SQL.
 function boxFrom(body: Record<string, unknown>): { pack: string; mix: Record<string, number> } | null {
   const pack = String(body?.pack ?? '');
   const size = BOXES[pack]?.size;
@@ -32,6 +33,31 @@ function boxFrom(body: Record<string, unknown>): { pack: string; mix: Record<str
   // 6-packs and 12-packs are an even split of all three flavors, or one flavor only
   if (pack !== 'special' && n.some((v) => v !== size / 3) && !n.includes(size)) return null;
   return { pack, mix: { matcha: n[0], acai: n[1], coffee: n[2] } };
+}
+
+type Line = { pack: string; mix: Record<string, number>; qty: number };
+const MAX_LINES = 10, MAX_QTY = 20, MAX_BOXES = 50;
+
+// The cart from the browser: {items: [...]}, or the older one-box body {pack, mix}.
+// Up to 10 lines, 1 to 20 of each, at most 50 boxes, like reserve_cart.
+function cartFrom(body: Record<string, unknown>): Line[] | null {
+  const raw = Array.isArray(body?.items) ? body.items as Record<string, unknown>[] : [body];
+  if (raw.length < 1 || raw.length > MAX_LINES) return null;
+  const lines: Line[] = [];
+  for (const r of raw) {
+    const box = boxFrom(r);
+    const qty = r?.qty === undefined ? 1 : Number(r.qty);
+    if (!box || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return null;
+    lines.push({ ...box, qty });
+  }
+  return lines.reduce((a, l) => a + l.qty, 0) <= MAX_BOXES ? lines : null;
+}
+
+const FLAVOR_NAME: Record<string, string> = { matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' };
+function labelOf(l: Line) {
+  const item = BOXES[l.pack];
+  const only = l.pack !== 'special' ? Object.entries(l.mix).find(([, v]) => v === item.size)?.[0] : undefined;
+  return only ? `${item.label} of ${FLAVOR_NAME[only]}` : item.label;
 }
 
 // Coupons are created on first use with fixed IDs, so they never need setting up by hand.
@@ -67,11 +93,9 @@ Deno.serve(async (req) => {
   if (!/^sk_(live|test)_/.test(key) || (test && !key.startsWith('sk_test_'))) {
     return reply({ error: test ? 'test_checkout_not_configured' : 'checkout_not_configured' }, 503);
   }
-  const box = boxFrom(body);
-  if (!box) return reply({ error: 'invalid_box' }, 400);
-  const item = BOXES[box.pack];
-  const only = box.pack !== 'special' ? Object.entries(box.mix).find(([, v]) => v === item.size)?.[0] : undefined;
-  const label = only ? `${item.label} of ${only === 'acai' ? 'açaí' : only === 'coffee' ? 'tiramisu coffee' : 'matcha'}` : item.label;
+  const lines = cartFrom(body);
+  if (!lines) return reply({ error: 'invalid_box' }, 400);
+  const boxes = lines.reduce((a, l) => a + l.qty, 0);
   const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
 
   try {
@@ -100,7 +124,12 @@ Deno.serve(async (req) => {
       const { data: reward } = await db.from('reward_codes').select('code, stripe_promo_id')
         .eq('email', email).is('redeemed_at', null).order('created_at').limit(1).maybeSingle();
       if (reward) {
-        discounts = [{ promotion_code: reward.stripe_promo_id }];
+        // A reward is one free box. On a cart of several boxes it takes off the priciest box,
+        // so an older 100%-off code can never make a whole cart free.
+        const top = Math.max(...lines.map((l) => BOXES[l.pack].cents));
+        discounts = boxes > 1
+          ? [{ coupon: await ensureCoupon(stripe, `normie-free-box-${top}`, { amount_off: top, currency: 'usd', duration: 'once', name: 'free normie box' }) }]
+          : [{ promotion_code: reward.stripe_promo_id }];
         rewardCode = reward.code;
       } else if (userId) {
         const { data: welcome } = await db.from('welcome_codes').select('code, percent_off')
@@ -118,25 +147,31 @@ Deno.serve(async (req) => {
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
-      line_items: [{
-        quantity: 1,
+      // One Stripe line per cart line, with its quantity. Prices come from BOXES, never the browser.
+      line_items: lines.map((l) => ({
+        quantity: l.qty,
         price_data: {
           currency: 'usd',
-          unit_amount: item.cents,
+          unit_amount: BOXES[l.pack].cents,
           product_data: {
-            name: `normie. ${label}`,
-            description: `${box.mix.matcha} matcha, ${box.mix.acai} açaí, ${box.mix.coffee} tiramisu coffee`,
+            name: `normie. ${labelOf(l)}`,
+            description: `${l.mix.matcha} matcha, ${l.mix.acai} açaí, ${l.mix.coffee} tiramisu coffee`,
           },
         },
-      }],
+      })),
       customer_email: email,
       ...(discounts ? { discounts } : { allow_promotion_codes: true }),
       shipping_address_collection: { allowed_countries: ['US'] },
       success_url: test ? `${SITE}/admin/?checkout=test-success` : `${SITE}/?checkout=success#order`,
       cancel_url: test ? `${SITE}/admin/?checkout=test-cancelled` : `${SITE}/?checkout=cancelled#order`,
+      // The webhook rebuilds the order from this. cart: [{p: pack, m: [matcha, acai, coffee], q: qty, c: unit cents}]
+      // (about 40 characters a line, so 10 lines stay under Stripe's 500-character metadata limit).
+      // pack and mix keep the first line for anything that reads one box.
       metadata: {
-        user_id: userId ?? '', reward_code: rewardCode, welcome_code: welcomeCode, boxes: '1',
-        pack: box.pack, mix: JSON.stringify(box.mix), ...(test ? { test: '1' } : {}),
+        user_id: userId ?? '', reward_code: rewardCode, welcome_code: welcomeCode, boxes: String(boxes),
+        pack: lines[0].pack, mix: JSON.stringify(lines[0].mix),
+        cart: JSON.stringify(lines.map((l) => ({ p: l.pack, m: [l.mix.matcha, l.mix.acai, l.mix.coffee], q: l.qty, c: BOXES[l.pack].cents }))),
+        ...(test ? { test: '1' } : {}),
       },
     });
     return reply({ url: session.url });

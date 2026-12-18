@@ -31,6 +31,15 @@ const money = (cents, cur = 'usd') => new Intl.NumberFormat('en-US', { style: 'c
 const when = t => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 const mixText = m => (m ? `${m.matcha ?? 0} matcha · ${m.acai ?? 0} açaí · ${m.coffee ?? 0} coffee` : '');
 const packText = p => ({ special: 'the normie special', 12: '12-pack', 6: '6-pack' }[p] || p || '');
+// Every line of an order. Cart orders keep them in items; older orders have one box in pack_name/mix.
+function itemsOf(o) {
+  if (Array.isArray(o.items) && o.items.length) {
+    return o.items.map(i => ({ pack: i.pack, qty: i.qty || 1, mix: i.mix, label: i.label || packText(i.pack), unit_cents: i.unit_cents }));
+  }
+  if (!o.pack_name && !o.pack_size) return [];
+  return [{ pack: null, qty: o.boxes || 1, mix: o.mix, label: (o.pack_name || `${o.pack_size}-pack`).replace(/^TEST · /, '') }];
+}
+const linesText = o => itemsOf(o).map(l => `${l.qty} × ${l.label}${/ of /.test(l.label) ? '' : ` (${mixText(l.mix)})`}`).join('; ');
 const shipText = s => (s ? [s.line1, s.line2, s.city, [s.state, s.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '');
 const validEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 
@@ -150,9 +159,13 @@ function orderRow(o) {
   const tr = el('tr', { className: `ful-${ful}${o.is_test ? ' is-test' : ''}` });
 
   const who = el('td', {}, el('div', { textContent: o.customer_name || '' }), el('div', { className: 'muted', textContent: o.email }));
+  const lines = itemsOf(o);
   const box = el('td', {},
     el('div', { textContent: o.pack_name || (o.pack_size ? `${o.pack_size}-pack` : `${o.boxes} box`) }),
-    el('div', { className: 'muted', textContent: mixText(o.mix) }));
+    lines.length > 1 || (lines[0] && lines[0].qty > 1)
+      ? el('ul', { className: 'lines muted' }, ...lines.map(l => el('li', { textContent: `${l.qty} × ${l.label}` })),
+          ...(o.free_boxes ? [el('li', { textContent: `${o.free_boxes} free (reward)` })] : []))
+      : el('div', { className: 'muted', textContent: mixText(o.mix || lines[0]?.mix) }));
   const pay = el('td', {}, el('span', { className: `pill ${o.is_test ? 'test' : o.status}`, textContent: o.free_box ? 'free box' : o.status }));
 
   const sel = el('select', { className: `ful ful-${ful}`, ariaLabel: `Fulfillment for order ${o.id}` },
@@ -300,17 +313,23 @@ function download(name, header, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const stamp = () => isoDay(new Date());
+// Sticks of each flavor across the whole order (qty × mix), for the packing columns.
+function sticks(o) {
+  const t = { matcha: 0, acai: 0, coffee: 0 };
+  for (const l of itemsOf(o)) for (const k of FLAVORS) t[k] += (l.mix?.[k] || 0) * l.qty;
+  return t;
+}
 const localTime = t => { if (!t) return ''; const d = new Date(t); return `${isoDay(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 $('[data-export=orders]').addEventListener('click', () => {
   const rows = visibleOrders();
   if (!rows.length) { alert('No orders to export with these filters.'); return; }
   download(`normie-orders-${stamp()}.csv`,
-    ['order', 'placed', 'customer', 'email', 'box', 'matcha', 'acai', 'coffee', 'total', 'currency', 'payment', 'test',
+    ['order', 'placed', 'customer', 'email', 'box', 'boxes', 'items', 'matcha', 'acai', 'coffee', 'total', 'currency', 'payment', 'test',
      'fulfillment', 'carrier', 'tracking', 'shipped_at', 'customer_emailed', 'address_line1', 'address_line2', 'city', 'state', 'zip', 'country', 'payment_ref'],
-    rows.map(o => [o.id, localTime(o.created_at), o.customer_name, o.email, o.pack_name || (o.pack_size ? `${o.pack_size}-pack` : ''),
-      o.mix?.matcha, o.mix?.acai, o.mix?.coffee, ((o.amount_total || 0) / 100).toFixed(2), (o.currency || 'usd').toUpperCase(),
+    rows.map(o => { const t = sticks(o); return [o.id, localTime(o.created_at), o.customer_name, o.email, o.pack_name || (o.pack_size ? `${o.pack_size}-pack` : ''),
+      o.boxes || 1, linesText(o), t.matcha, t.acai, t.coffee, ((o.amount_total || 0) / 100).toFixed(2), (o.currency || 'usd').toUpperCase(),
       o.free_box ? 'free box' : o.status, o.is_test ? 'yes' : 'no', o.fulfillment || 'new', o.carrier, o.tracking, localTime(o.shipped_at), localTime(o.ship_emailed_at),
-      o.shipping?.line1, o.shipping?.line2, o.shipping?.city, o.shipping?.state, o.shipping?.postal_code, o.shipping?.country, o.stripe_session_id]));
+      o.shipping?.line1, o.shipping?.line2, o.shipping?.city, o.shipping?.state, o.shipping?.postal_code, o.shipping?.country, o.stripe_session_id]; }));
 });
 $('[data-export=reservations]').addEventListener('click', () => {
   if (!reservations.length) { alert('No reservations to export.'); return; }
@@ -319,32 +338,57 @@ $('[data-export=reservations]').addEventListener('click', () => {
 });
 
 /* ---------- test orders ---------- */
+// A test cart: one row per pack, each with a flavor choice and a quantity.
 const form = $('[data-test-form]');
-const packSel = $('[data-test-pack]', form);
-const mixInputs = $$('[data-flavor]', form);
 const testStatus = $('[data-test-status]', form);
-
-function readMix() {
-  return Object.fromEntries(mixInputs.map(i => [i.dataset.flavor, Math.max(0, Math.floor(Number(i.value) || 0))]));
+const testList = $('[data-test-lines]', form);
+const TEST_PACKS = { 6: { label: '6-pack', cents: 1799 }, 12: { label: '12-pack', cents: 3499 }, special: { label: 'the normie special', cents: 3499 } };
+const TEST_MIXES = { even: 'even mix', matcha: 'all matcha', acai: 'all açaí', coffee: 'all tiramisu coffee' };
+function mixFor(pack, kind) {
+  const size = SIZES[pack];
+  if (kind === 'even') return { matcha: size / 3, acai: size / 3, coffee: size / 3 };
+  return { matcha: 0, acai: 0, coffee: 0, [kind]: size };
 }
-function syncMix() {
-  const pack = packSel.value, size = SIZES[pack];
-  const fixed = pack !== 'special';
-  mixInputs.forEach(i => { i.disabled = fixed; if (fixed) i.value = size / 3; i.max = size; });
-  const sum = FLAVORS.reduce((a, k) => a + readMix()[k], 0);
-  $('[data-mix-sum]', form).textContent = `${sum} of ${size}`;
-  return sum === size;
+function addTestLine(pack = '6', kind = 'even', qty = 1) {
+  if (testList.children.length >= 10) { testStatus.textContent = 'A test cart holds up to 10 lines.'; return; }
+  const n = testList.children.length + 1;
+  const packSel = el('select', { ariaLabel: `Pack ${n}` }, ...Object.entries(TEST_PACKS).map(([v, p]) => el('option', { value: v, textContent: `${p.label} · ${money(p.cents)}`, selected: v === pack })));
+  const mixSel = el('select', { ariaLabel: `Flavor ${n}` }, ...Object.entries(TEST_MIXES).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === kind })));
+  const qtyIn = el('input', { type: 'number', min: 1, max: 20, value: qty, ariaLabel: `Quantity ${n}` });
+  const rm = el('button', { type: 'button', className: 'secondary remove', textContent: 'remove' });
+  const li = el('li', { className: 'test-line' }, el('label', {}, 'Pack', packSel), el('label', {}, 'Flavor', mixSel), el('label', {}, 'Qty', qtyIn), rm);
+  rm.addEventListener('click', () => { li.remove(); syncTest(); });
+  [packSel, mixSel, qtyIn].forEach(i => i.addEventListener('input', syncTest));
+  testList.append(li);
+  syncTest();
 }
-packSel.addEventListener('change', syncMix);
-mixInputs.forEach(i => i.addEventListener('input', syncMix));
+function readTestLines() {
+  return [...testList.children].map(li => {
+    const [packSel, mixSel] = li.querySelectorAll('select'), qty = Math.floor(Number(li.querySelector('input').value) || 0);
+    return { pack: packSel.value, mix: mixFor(packSel.value, mixSel.value), qty };
+  });
+}
+function syncTest() {
+  const lines = readTestLines(), boxes = lines.reduce((a, l) => a + l.qty, 0);
+  const total = lines.reduce((a, l) => a + TEST_PACKS[l.pack].cents * l.qty, 0);
+  $('[data-test-sum]', form).textContent = lines.length ? `${boxes} ${boxes === 1 ? 'box' : 'boxes'} · ${money(total)}` : '';
+  return { lines, boxes, total };
+}
+$('[data-test-add]', form).addEventListener('click', () => addTestLine());
+// Starts as one 6-pack of each flavor.
+addTestLine('6', 'matcha'); addTestLine('6', 'acai'); addTestLine('6', 'coffee');
 
 function testInput() {
   const email = $('[data-test-email]', form).value.trim().toLowerCase();
   if (email && !validEmail(email)) { testStatus.textContent = 'Enter a valid email, or leave it blank to use yours.'; return null; }
-  if (!syncMix()) { testStatus.textContent = `The mix has to add up to ${SIZES[packSel.value]}.`; return null; }
-  const amount = Math.round(Number($('[data-test-amount]', form).value || 0) * 100);
-  if (!(amount >= 0 && amount <= 100000)) { testStatus.textContent = 'Amount must be between $0 and $1,000.'; return null; }
-  return { email, pack: packSel.value, mix: readMix(), amount };
+  const { lines, boxes, total } = syncTest();
+  if (!lines.length) { testStatus.textContent = 'Add at least one pack.'; return null; }
+  if (lines.some(l => !(l.qty >= 1 && l.qty <= 20))) { testStatus.textContent = 'Each quantity must be from 1 to 20.'; return null; }
+  if (boxes > 50) { testStatus.textContent = 'An order holds up to 50 boxes.'; return null; }
+  const raw = $('[data-test-amount]', form).value;
+  const amount = raw === '' ? null : Math.round(Number(raw) * 100);
+  if (amount !== null && !(amount >= 0 && amount <= 1000000)) { testStatus.textContent = 'Amount must be between $0 and $10,000.'; return null; }
+  return { email, lines, amount, total };
 }
 
 form.addEventListener('submit', async e => {
@@ -353,25 +397,26 @@ form.addEventListener('submit', async e => {
   const btn = $('[data-test-sim]', form);
   btn.disabled = true; testStatus.textContent = 'Creating test order…';
   try {
-    const row = await call('admin_create_test_order', { p_email: t.email || null, p_pack: t.pack, p_mix: t.mix, p_amount_cents: t.amount });
+    const row = await call('admin_create_test_cart', { p_email: t.email || null, p_items: t.lines, p_amount_cents: t.amount });
     const o = Array.isArray(row) ? row[0] : row;
-    testStatus.textContent = `Test order #${o?.id ?? ''} created. The new-order email goes to ${brand.contactEmail}.`;
+    testStatus.textContent = `Test order #${o?.id ?? ''} created (${money(o?.amount_total ?? t.total)}). The new-order email goes to ${brand.contactEmail}.`;
     await load();
   } catch (err) {
-    testStatus.textContent = `That didn't work: ${err?.message || 'unknown error'}.`;
+    const missing = /admin_create_test_cart/.test(err?.message || '') && /find|exist/i.test(err?.message || '');
+    testStatus.textContent = missing ? 'The database needs backend/migrations/2026-12-18-cart-orders.sql first.' : `That didn't work: ${err?.message || 'unknown error'}.`;
   } finally { btn.disabled = false; }
 });
 
 $('[data-test-stripe]', form).addEventListener('click', async () => {
   const t = testInput(); if (!t) return;
   const btn = $('[data-test-stripe]', form);
-  if (DEMO) { testStatus.textContent = 'Demo mode: this would open Stripe checkout in test mode.'; return; }
+  if (DEMO) { testStatus.textContent = `Demo mode: this would open Stripe test checkout for ${t.lines.length} lines, ${money(t.total)}.`; return; }
   btn.disabled = true; testStatus.textContent = 'Opening Stripe test checkout…';
   try {
     const r = await fetch(`${brand.supabaseUrl}/functions/v1/create-checkout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: brand.supabaseAnonKey, Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ test: true, pack: t.pack, mix: t.mix }),
+      body: JSON.stringify({ test: true, items: t.lines }),
     });
     const out = await r.json().catch(() => ({}));
     if (r.status === 503) { testStatus.textContent = 'Stripe test mode isn’t set up yet. Add STRIPE_TEST_SECRET_KEY in Supabase (see backend/SETUP.md).'; return; }
@@ -425,7 +470,6 @@ if (params.has('checkout')) {
   history.replaceState(null, '', location.pathname);
 }
 
-syncMix();
 if (DEMO) {
   session = { user: { email: 'admin@demo.test' } };
   notice('Demo mode: sample data, nothing is saved or sent.');
@@ -484,6 +528,15 @@ function demoCall(name, args) {
     }
     case 'admin_create_test_order': {
       const o = { id: db.next++, created_at: new Date().toISOString(), customer_name: 'Test Customer', email: args.p_email || 'admin@demo.test', pack_name: `TEST · ${packText(args.p_pack)}`, pack_size: SIZES[args.p_pack], mix: args.p_mix, amount_total: args.p_amount_cents, currency: 'usd', status: 'test', is_test: true, free_box: false, boxes: 1, fulfillment: 'new', stripe_session_id: `test_demo_${Date.now()}`, shipping: addr('123 Test St', 'Austin', 'TX', '78701') };
+      db.orders.unshift(o);
+      return o;
+    }
+    case 'admin_create_test_cart': {
+      const items = args.p_items.map(i => ({ pack: i.pack, qty: i.qty, mix: i.mix, unit_cents: i.pack === '6' ? 1799 : 3499,
+        label: i.pack === 'special' ? 'the normie special' : `${SIZES[i.pack]}-pack${FLAVORS.find(k => i.mix[k] === SIZES[i.pack]) ? ` of ${{ matcha: 'matcha', acai: 'açaí', coffee: 'tiramisu coffee' }[FLAVORS.find(k => i.mix[k] === SIZES[i.pack])]}` : ''}` }));
+      const boxes = items.reduce((a, i) => a + i.qty, 0), sub = items.reduce((a, i) => a + i.unit_cents * i.qty, 0);
+      const one = items.length === 1 && items[0].qty === 1;
+      const o = { id: db.next++, created_at: new Date().toISOString(), customer_name: 'Test Customer', email: args.p_email || 'admin@demo.test', pack_name: `TEST · ${one ? items[0].label : `${boxes} boxes`}`, pack_size: one ? SIZES[items[0].pack] : null, mix: one ? items[0].mix : null, items, amount_subtotal: sub, amount_total: args.p_amount_cents ?? sub, currency: 'usd', status: 'test', is_test: true, free_box: false, free_boxes: 0, boxes, fulfillment: 'new', stripe_session_id: `test_demo_${Date.now()}`, shipping: addr('123 Test St', 'Austin', 'TX', '78701') };
       db.orders.unshift(o);
       return o;
     }

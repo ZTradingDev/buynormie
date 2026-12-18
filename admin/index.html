@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#f5f2eb">
 <title>admin · normie.</title>
 <link rel="icon" href="../assets/favicon.svg">
-<link rel="stylesheet" href="./admin.css?v=20261216c">
+<link rel="stylesheet" href="./admin.css?v=20261218a">
 <script src="../vendor/supabase.js"></script>
-<script type="module" src="./admin.js?v=20261217b"></script>
+<script type="module" src="./admin.js?v=20261218a"></script>
 </head>
 <body>
 <header class="bar">
@@ -86,7 +86,7 @@
       </div>
       <div class="table-wrap">
         <table class="orders">
-          <thead><tr><th>#</th><th>Placed</th><th>Customer</th><th>Box</th><th class="num">Total</th><th>Payment</th><th>Fulfillment</th><th>Tracking</th><th>Ship to</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Placed</th><th>Customer</th><th>Packs</th><th class="num">Total</th><th>Payment</th><th>Fulfillment</th><th>Tracking</th><th>Ship to</th><th></th></tr></thead>
           <tbody data-orders></tbody>
         </table>
       </div>
@@ -111,26 +111,18 @@
       <form class="test-form" data-test-form novalidate>
         <div class="row">
           <label>Email <input type="email" data-test-email autocomplete="off"></label>
-          <label>Box
-            <select data-test-pack>
-              <option value="special">the normie special (12, any mix)</option>
-              <option value="12">12-pack (4 of each)</option>
-              <option value="6">6-pack (2 of each)</option>
-            </select>
-          </label>
-          <label>Amount ($) <input type="number" min="0" max="1000" step="0.01" value="0" data-test-amount></label>
+          <label>Amount ($) <input type="number" min="0" max="10000" step="0.01" placeholder="cart total" data-test-amount></label>
         </div>
-        <fieldset class="row mix" data-test-mix>
-          <legend>Mix <span class="muted" data-mix-sum></span></legend>
-          <label>matcha <input type="number" min="0" max="12" value="4" data-flavor="matcha"></label>
-          <label>açaí <input type="number" min="0" max="12" value="4" data-flavor="acai"></label>
-          <label>tiramisu coffee <input type="number" min="0" max="12" value="4" data-flavor="coffee"></label>
+        <fieldset class="mix">
+          <legend>Packs <span class="muted" data-test-sum></span></legend>
+          <ul class="test-lines" data-test-lines></ul>
+          <button type="button" class="secondary" data-test-add>Add a pack</button>
         </fieldset>
         <div class="actions">
           <button type="submit" data-test-sim>Create simulated order</button>
           <button type="button" class="secondary" data-test-stripe>Stripe test checkout</button>
         </div>
-        <p class="hint muted">Simulated: writes a test order and sends the new-order email. Stripe test checkout: opens Stripe in test mode (card 4242 4242 4242 4242, any future date, any CVC) and the webhook records it.</p>
+        <p class="hint muted">Leave Amount blank to charge the cart total. Simulated: writes a test order and sends the new-order email. Stripe test checkout: opens Stripe in test mode (card 4242 4242 4242 4242, any future date, any CVC) and the webhook records it.</p>
         <p class="status" data-test-status role="status" aria-live="polite"></p>
       </form>
     </div>
