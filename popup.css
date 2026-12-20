@@ -37,6 +37,7 @@
 .npop .rewards-form[data-code-form] label{position:static;width:auto;height:auto;clip:auto;font-size:11px;color:var(--muted,#657064)}
 .npop .rewards-field{flex-direction:column;gap:10px}
 .npop .rewards-field input{flex:none;width:100%;min-height:54px;border:1.5px solid var(--npop-ink);background:#fff;text-align:center}
+.npop .rewards-field input[aria-invalid="true"]{border-color:#a3473a}
 .npop .rewards-field .pop-btn{width:100%;min-height:54px;border-radius:100px;background:var(--npop-ink);color:#fff;font-size:16px}
 .npop .rewards-status{font-size:12px;line-height:1.45;color:var(--muted,#657064);text-align:center}
 .npop .rewards-status a{color:inherit;text-decoration:underline;text-underline-offset:2px}
