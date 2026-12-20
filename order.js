@@ -415,6 +415,19 @@ if (pop && typeof pop.showModal === 'function') {
   pop.addEventListener('close', () => { try { sessionStorage.setItem('normie-rewards-pop', 'closed'); } catch (e) {} video?.pause(); });
   $$('[data-pop-close]', pop).forEach(b => b.addEventListener('click', close));
   pop.addEventListener('click', e => { if (e.target === pop) close(); });
+  // two steps: "want an exclusive discount?" -> unlock -> email form for the 10% welcome offer
+  const step1 = $('[data-pop-step="1"]', pop), step2 = $('[data-pop-step="2"]', pop);
+  $('[data-pop-unlock]', pop)?.addEventListener('click', () => {
+    if (!step1 || !step2) return;
+    step1.hidden = true; step2.hidden = false; pop.classList.add('is-unlocked');
+    track('rewards_unlock', 'popup');
+    const input = $('input[type=email]', step2);
+    (matchMedia('(hover: hover)').matches ? input : $('[data-pop-step2-title]', step2))?.focus({ preventScroll: true });
+  });
+  // fetch the product photo a little after load so it is there when the popup opens
+  const popImg = $('.npop-media img', pop);
+  const warm = () => setTimeout(() => { popImg.loading = 'eager'; }, 4000);
+  if (popImg) document.readyState === 'complete' ? warm() : addEventListener('load', warm, { once: true });
   // Show once the visitor has seen the product: after they use the box builder, or once they scroll past it.
   // Never on first paint, and at most once every 7 days.
   let shownAt = 0;
