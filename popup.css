@@ -42,7 +42,7 @@
 .npop .rewards-status a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 .npop-media{position:relative;min-width:0}
-.npop-media img{position:absolute;left:4%;right:7%;top:15%;bottom:9%;width:89%;height:76%;object-fit:contain;object-position:center bottom}
+.npop-media img{position:absolute;left:3%;top:10%;width:90%;height:81%;object-fit:contain;object-position:center bottom}
 
 /* phones: full screen, photo along the bottom */
 @media(max-width:760px){
