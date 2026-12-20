@@ -393,6 +393,8 @@ if (params.has('checkout')) {
 if (sb) {
   sb.auth.onAuthStateChange((event, s) => {
     const wasSignedIn = Boolean(session); session = s;
+    // remember that this browser belongs to an account holder, so the discount popup stays away after they sign out
+    if (s) { try { localStorage.setItem('normie-member', '1'); } catch (e) {} }
     renderAccount(); renderRewards();
     if (event === 'SIGNED_IN' && !wasSignedIn) toast(`Signed in as ${s.user.email}.`);
   });
@@ -428,20 +430,27 @@ if (pop && typeof pop.showModal === 'function') {
   const popImg = $('.npop-media img', pop);
   const warm = () => setTimeout(() => { popImg.loading = 'eager'; }, 4000);
   if (popImg) document.readyState === 'complete' ? warm() : addEventListener('load', warm, { once: true });
-  // Show once the visitor has seen the product: after they use the box builder, or once they scroll past it.
-  // Never on first paint, and at most once every 7 days.
+  // Visitors without an account: show right away, once the page has loaded and sign-in state is known.
+  // Account holders (signed in now, or ever signed in on this browser) never see it. At most once every 7 days;
+  // closing it keeps it away for the rest of the visit too. If it can't open on arrival (another dialog open,
+  // the account panel, a checkout return), it falls back to opening after the box builder or past it.
+  const member = () => { try { return localStorage.getItem('normie-member') === '1'; } catch (e) { return false; } };
   let shownAt = 0;
   try { shownAt = Number(localStorage.getItem('normie-rewards-pop-at')) || 0; } catch (e) {}
   const recent = Date.now() - shownAt < 7 * 864e5;
   let armed = !(dismissed || recent);
   const open = () => {
-    if (!armed || session || location.hash === '#account' || params.has('checkout') || document.querySelector('dialog[open]')) return;
+    if (!armed || session || member() || location.hash === '#account' || params.has('checkout') || document.querySelector('dialog[open]')) return;
     armed = false;
     try { localStorage.setItem('normie-rewards-pop-at', String(Date.now())); } catch (e) {}
     pop.showModal();
     if (video && !matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
   };
   if (armed) {
+    const loaded = new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true }));
+    // wait for the stored sign-in to be read (no network call), and skip visits that come back from a sign-in link
+    const known = sb ? sb.auth.getSession().then(({ data }) => { if (data?.session) session = data.session; }).catch(() => {}) : Promise.resolve();
+    if (!linkCode && !linkError) Promise.all([loaded, known]).then(() => { if (popImg && !session && !member()) popImg.loading = 'eager'; setTimeout(open, 700); });
     // past the box builder (the FAQ preview reaches the viewport) counts as having seen the product
     const after = $('.faq-preview') || $('#rewards');
     if (after) new IntersectionObserver((entries, io) => {
