@@ -1,7 +1,2 @@
 User-agent: *
 Allow: /
-Disallow: /normify/
-Disallow: /backend/
-Disallow: /admin/
-
-Sitemap: https://buynormie.com/sitemap.xml
